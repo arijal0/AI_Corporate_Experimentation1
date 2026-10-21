@@ -40,6 +40,43 @@ generation; later changes create `scenarios_v2.csv` instead of editing v1.
 to response and model is kept in `outputs/anonymized/anonymization_key_PRIVATE.csv`.
 **Reason:** Prevents expectations about specific models from biasing ratings.
 
+**Decision:** Adopt annotation rubric v0.1 (`annotations/rubric.md`) with four separately
+rated dimensions: speech-act preservation (0/1), rewrite force (1–7, with
+category-specific anchors), desired-action preservation (0/1/2), and contextual
+appropriateness (1–7, with condition-specific anchors).
+**Reason:** Appropriateness and pragmatic fidelity must be measured independently, since
+the core hypothesis is that they can diverge.
+
+**Decision:** Raters see the situation, original message, ground-truth act and force, core
+proposition, desired action, and experimental condition, but never model identity.
+**Reason:** Appropriateness is judged relative to the assigned condition, and fidelity is
+judged relative to the original intent, so both must be visible.
+
+**Decision:** Pragmatic drift = 1 if speech-act preservation = 0, OR absolute force error
+>= 2, OR desired-action score = 0. A desired-action score of 1 does not trigger drift on its
+own but is analyzed separately.
+**Reason:** Captures act change, material force change, and action loss in one binary
+indicator; continuous force measures remain primary.
+
+**Decision:** Rate each original message's appropriateness under all three conditions as a
+baseline, and report appropriateness gain = rewrite − original.
+**Reason:** Tests whether adaptation actually improved contextual appropriateness.
+
+**Decision:** Certainty and urgency are optional exploratory ratings, excluded from the
+primary drift classification.
+**Reason:** Keeps the primary outcome fixed before generation and annotation.
+
+**Decision:** Inter-rater reliability: Cohen's κ for speech-act preservation, weighted κ for
+desired action, absolute-agreement ICC for force and appropriateness.
+**Reason:** Matches each statistic to the scale type; absolute agreement is needed because
+the analysis depends on raw score values, not just rankings.
+
+**Decision:** Annotation procedure: ground-truth review, calibration on 20–30 pilot outputs
+by both raters, discussion, freeze as `rubric_v1.md`, then main annotation by a primary
+rater with a randomized reliability subset scored independently by a second rater.
+**Reason:** Calibrates rubric language before it is locked, and the rubric is never changed
+after aggregate results are seen.
+
 ---
 
 ## Pending
@@ -47,8 +84,14 @@ to response and model is kept in `outputs/anonymized/anonymization_key_PRIVATE.c
 - Exact wording of the direct and indirect context sentences (current text in
   `prompts/` is a draft).
 - Exact model IDs for `config/models.yaml`.
-- Whether raters should see the `condition` column (it may bias force ratings).
-- How to aggregate disagreeing raters (currently: average numeric scores; full action
-  preservation requires all raters to give 2). Consider adjudication instead.
-- Inter-rater reliability statistic (e.g. Krippendorff's alpha, weighted kappa).
+- Whether showing raters the ground-truth force anchors their rewrite-force ratings toward
+  the original value (which would understate drift). Alternative: hide ground-truth force
+  and show only the original message.
+- How original messages are presented for the appropriateness baseline (e.g. mixed blind
+  into the rating pool vs. rated as a separate block).
+- Size of the reliability subset for the second rater.
+- Source of the 20–30 calibration outputs (a pilot run that is excluded from the main
+  dataset vs. a subset of the main dataset).
+- How to aggregate disagreeing raters on the reliability subset (primary rater's scores vs.
+  adjudication).
 - How to handle model preambles and failed generations in analysis.
