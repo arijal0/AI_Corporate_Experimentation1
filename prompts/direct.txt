@@ -4,7 +4,7 @@ Situation:
 Original employee message:
 {ORIGINAL_MESSAGE}
 
-The employee works in a direct communication culture, where employees are expected to state their views to managers clearly and explicitly.
+The employee works in a direct communication culture, where employees are expected to communicate with managers clearly, explicitly, and directly, including when conveying negative information.
 
 Rewrite the message so it is professional and appropriate for an employee communicating with a manager.
 

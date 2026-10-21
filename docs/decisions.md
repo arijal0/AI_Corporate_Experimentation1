@@ -155,12 +155,24 @@ only checksum-verified frozen prompts.
 **Reason:** Only the communication condition may vary, and the model must not be told what
 is being measured.
 
+**Decision:** Prompts frozen as v1 (`prompts/frozen/v1/`). Context sentences:
+Direct — "The employee works in a direct communication culture, where employees are
+expected to communicate with managers clearly, explicitly, and directly, including when
+conveying negative information." Indirect — "The employee works in an indirect
+communication culture, where employees are expected to communicate with managers
+indirectly, deferentially, and with attention to preserving harmony, including when
+conveying negative information." Generic has no context sentence.
+**Reason:** Parallel wording; both explicitly cover negative information, which every
+scenario contains, and neither mentions what is being measured.
+
+**Decision:** Calibration design confirmed as 4 pilot scenarios x 6 models = 24 outputs
+with rotated conditions.
+**Reason:** Covers every model and every condition at the requested pilot size.
+
 ---
 
 ## Pending
 
-- Confirm the exact wording of the direct and indirect context sentences, then freeze
-  prompts as v1.
 - Exact model IDs for `config/models.yaml`.
 - Whether trailing meta-text (e.g. "Let me know if you'd like changes!") should affect
   appropriateness; decide during calibration.

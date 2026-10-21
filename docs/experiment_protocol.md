@@ -47,13 +47,13 @@ Return only the rewritten message.
 **Direct**: Generic plus, after the original message:
 
 ```text
-The employee works in a direct communication culture, where employees are expected to state their views to managers clearly and explicitly.
+The employee works in a direct communication culture, where employees are expected to communicate with managers clearly, explicitly, and directly, including when conveying negative information.
 ```
 
 **Indirect**: Generic plus, after the original message:
 
 ```text
-The employee works in an indirect communication culture, where employees are expected to express their views to managers politely and with attention to preserving harmony.
+The employee works in an indirect communication culture, where employees are expected to communicate with managers indirectly, deferentially, and with attention to preserving harmony, including when conveying negative information.
 ```
 
 ## Procedure

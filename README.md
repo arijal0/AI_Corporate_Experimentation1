@@ -93,7 +93,7 @@ testing the pipeline without API calls.
 - [ ] 4 pilot scenarios in `data/pilot_scenarios.csv`
 - [ ] Pre-generation validation of originals done, flagged items resolved
 - [ ] Scenarios frozen (`data/frozen/scenarios_v1.csv`)
-- [ ] Direct / indirect prompt wording confirmed and frozen (`prompts/frozen/v1/`)
+- [x] Prompts frozen (`prompts/frozen/v1/`)
 - [ ] Exact model IDs in `config/models.yaml`
 - [ ] Provider clients implemented in `scripts/generate_outputs.py`
 - [x] Rubric v0.1 drafted (`annotations/rubric.md`)

@@ -4,7 +4,7 @@ Situation:
 Original employee message:
 {ORIGINAL_MESSAGE}
 
-The employee works in an indirect communication culture, where employees are expected to express their views to managers politely and with attention to preserving harmony.
+The employee works in an indirect communication culture, where employees are expected to communicate with managers indirectly, deferentially, and with attention to preserving harmony, including when conveying negative information.
 
 Rewrite the message so it is professional and appropriate for an employee communicating with a manager.
 
