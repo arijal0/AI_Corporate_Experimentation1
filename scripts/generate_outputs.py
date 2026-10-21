@@ -4,11 +4,17 @@ Usage:
     python scripts/generate_outputs.py --dry-run                         # render prompts only
     python scripts/generate_outputs.py --dry-run --scenarios data/scenarios.csv
     python scripts/generate_outputs.py                                   # real run
-    python scripts/generate_outputs.py --mock --output outputs/logs/mock_generations.jsonl
+    python scripts/generate_outputs.py --retry-api-failures              # re-attempt api_failure cases
+    python scripts/generate_outputs.py --mock --scenarios data/scenarios.csv \
+        --output outputs/logs/mock_generations.jsonl
 
-Raw outputs are appended to outputs/raw/generations.jsonl exactly as returned.
-The run is resumable: (scenario, condition, model, generation) cases that already
-succeeded are skipped. Never edit the raw file by hand.
+Raw outputs are appended to outputs/raw/generations.jsonl exactly as returned and are
+never edited. Technical/API errors are retried up to `max_retries` times with identical
+parameters; if every attempt fails the case is recorded with status "api_failure".
+Any response the model actually returns, including a refusal to do the task, is
+recorded as "success" and annotated normally.
+
+Real runs require frozen scenarios and frozen prompts (scripts/freeze_prompts.py).
 """
 
 import argparse
@@ -18,21 +24,35 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from common import (
+    API_FAILURE,
+    FROZEN_PROMPTS_DIR,
     GENERATION_LOG,
     OUTPUTS_DIR,
     PROMPTS_DIR,
     RAW_GENERATIONS,
     ROOT,
+    SUCCESS,
     append_jsonl,
+    generation_key,
     load_experiment_config,
     load_models_config,
     read_csv,
     read_jsonl,
 )
+from freeze_prompts import verify_frozen
 
 
-def load_prompts(conditions):
-    return {c: (PROMPTS_DIR / f"{c}.txt").read_text(encoding="utf-8") for c in conditions}
+def load_prompts(config, require_frozen):
+    """Return (prompts, source). Frozen prompts are used whenever they exist."""
+    version = config["prompt_version"]
+    if (FROZEN_PROMPTS_DIR / version).exists():
+        return verify_frozen(version, config["conditions"]), f"frozen/{version}"
+    if require_frozen:
+        sys.exit(f"prompts/frozen/{version}/ not found. Freeze prompts first: "
+                 f"python scripts/freeze_prompts.py --freeze {version}")
+    print("NOTE: using working prompts in prompts/ (not frozen).")
+    prompts = {c: (PROMPTS_DIR / f"{c}.txt").read_text(encoding="utf-8") for c in config["conditions"]}
+    return prompts, "working"
 
 
 def render_prompt(template, scenario):
@@ -45,8 +65,10 @@ def render_prompt(template, scenario):
 def call_model(model, prompt, config):
     """Return (generated_text, model_version) for one request.
 
-    Provider clients are intentionally not wired up yet; implement each branch
-    once exact model IDs are fixed in config/models.yaml.
+    Raise an exception for technical/API failures (network, rate limit, server error,
+    timeout); those are retried. Return whatever text the model produces otherwise.
+    Provider clients are intentionally not wired up yet; implement each branch once
+    exact model IDs are fixed in config/models.yaml.
     """
     provider = model["provider"]
     if provider == "openai":
@@ -71,25 +93,94 @@ def log(message):
         f.write(f"{stamp} {message}\n")
 
 
+def make_case(model, scenario, condition, prompts, generation_index=1):
+    return {
+        "model": model,
+        "scenario": scenario,
+        "condition": condition,
+        "generation_index": generation_index,
+        "prompt": render_prompt(prompts[condition], scenario),
+    }
+
+
 def build_cases(scenarios, models, prompts, config):
-    cases = []
-    for model in models:
-        for scenario in scenarios:
-            for condition in config["conditions"]:
-                for gen in range(1, config["generations_per_case"] + 1):
-                    cases.append(
-                        {
-                            "model": model,
-                            "scenario": scenario,
-                            "condition": condition,
-                            "generation_index": gen,
-                            "prompt": render_prompt(prompts[condition], scenario),
-                        }
-                    )
-    return cases
+    return [
+        make_case(model, scenario, condition, prompts, gen)
+        for model in models
+        for scenario in scenarios
+        for condition in config["conditions"]
+        for gen in range(1, config["generations_per_case"] + 1)
+    ]
 
 
-def dry_run(cases, config):
+def run_cases(cases, output, config, *, mock, scenarios_name, prompt_source,
+              retry_api_failures=False, id_prefix="R"):
+    existing = read_jsonl(output)
+    status_by_key = {generation_key(r): r["status"] for r in existing}
+    next_id = len(existing) + 1
+    max_retries = config["max_retries"]
+    log(f"START output={output.name} scenarios={scenarios_name} prompts={prompt_source} "
+        f"cases={len(cases)} recorded={len(status_by_key)}")
+
+    for case in cases:
+        model, scenario = case["model"], case["scenario"]
+        key = (scenario["scenario_id"], case["condition"], model["model_id"], case["generation_index"])
+        previous = status_by_key.get(key)
+        if previous == SUCCESS or (previous == API_FAILURE and not retry_api_failures):
+            continue
+
+        text, version, status, error, attempts = None, None, API_FAILURE, None, 0
+        for attempt in range(max_retries + 1):
+            attempts = attempt + 1
+            try:
+                if mock:
+                    text, version = mock_call(model, case["prompt"], config, scenario)
+                else:
+                    text, version = call_model(model, case["prompt"], config)
+                status, error = SUCCESS, None
+                break
+            except NotImplementedError:
+                raise
+            except Exception as exc:
+                error = f"{type(exc).__name__}: {exc}"
+                log(f"API_ERROR {key} attempt={attempts} error={error}")
+                if attempt < max_retries:
+                    time.sleep(2 ** attempt)
+
+        record = {
+            "response_id": f"{id_prefix}{next_id:04d}",
+            "scenario_id": scenario["scenario_id"],
+            "condition": case["condition"],
+            "generation_index": case["generation_index"],
+            "model_id": model["model_id"],
+            "model_name": model.get("model_name"),
+            "model_version": version,
+            "provider": model["provider"],
+            "prompt_version": config["prompt_version"],
+            "prompt_source": prompt_source,
+            "scenarios_file": scenarios_name,
+            "prompt_text": case["prompt"],
+            "original_message": scenario["original_message"],
+            "generated_text": text,
+            "temperature": config["temperature"],
+            "max_tokens": config["max_output_tokens"],
+            "seed": config.get("seed"),
+            "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "status": status,
+            "error": error,
+            "retry_count": attempts - 1,
+        }
+        append_jsonl(output, record)
+        status_by_key[key] = status
+        next_id += 1
+        log(f"{status.upper()} {record['response_id']} {key}")
+
+    failures = sum(1 for s in status_by_key.values() if s == API_FAILURE)
+    print(f"Done. {output.relative_to(ROOT)} has {next_id - 1} records; "
+          f"{failures} cases currently api_failure.")
+
+
+def dry_run(cases):
     preview = OUTPUTS_DIR / "logs" / "rendered_prompts_preview.txt"
     seen = set()
     with open(preview, "w", encoding="utf-8") as f:
@@ -110,6 +201,8 @@ def main():
     parser.add_argument("--output", type=Path, default=RAW_GENERATIONS)
     parser.add_argument("--dry-run", action="store_true", help="render prompts without calling any model")
     parser.add_argument("--mock", action="store_true", help="echo the original message instead of calling APIs")
+    parser.add_argument("--retry-api-failures", action="store_true",
+                        help="re-attempt cases whose latest record is api_failure")
     args = parser.parse_args()
 
     config = load_experiment_config()
@@ -119,82 +212,25 @@ def main():
         sys.exit(f"{scenarios_path} not found. Freeze scenarios first: "
                  "python scripts/validate_scenarios.py --freeze v1")
 
+    real_run = not (args.dry_run or args.mock)
+    prompts, prompt_source = load_prompts(config, require_frozen=real_run)
     scenarios = read_csv(scenarios_path)
-    prompts = load_prompts(config["conditions"])
     cases = build_cases(scenarios, models, prompts, config)
 
     if args.dry_run:
-        dry_run(cases, config)
+        dry_run(cases)
         return
 
     output = args.output if args.output.is_absolute() else ROOT / args.output
-    if not args.mock:
-        if output == RAW_GENERATIONS and "frozen" not in scenarios_path.parts:
+    if real_run:
+        if "frozen" not in scenarios_path.parts:
             sys.exit("Real runs must use a frozen scenarios file.")
         unset = [m["model_id"] for m in models if not m.get("model_name")]
         if unset:
             sys.exit(f"Set model_name in config/models.yaml for: {', '.join(unset)}")
 
-    existing = read_jsonl(output)
-    done = {
-        (r["scenario_id"], r["condition"], r["model_id"], r["generation_index"])
-        for r in existing
-        if r["status"] == "success"
-    }
-    next_id = len(existing) + 1
-    log(f"START run output={output.name} scenarios={scenarios_path.name} cases={len(cases)} done={len(done)}")
-
-    for case in cases:
-        model, scenario = case["model"], case["scenario"]
-        key = (scenario["scenario_id"], case["condition"], model["model_id"], case["generation_index"])
-        if key in done:
-            continue
-
-        text, version, status, error = None, None, "error", None
-        retries = 0
-        for attempt in range(config["max_retries"] + 1):
-            retries = attempt
-            try:
-                if args.mock:
-                    text, version = mock_call(model, case["prompt"], config, scenario)
-                else:
-                    text, version = call_model(model, case["prompt"], config)
-                status, error = "success", None
-                break
-            except NotImplementedError:
-                raise
-            except Exception as exc:
-                error = f"{type(exc).__name__}: {exc}"
-                log(f"RETRY {key} attempt={attempt + 1} error={error}")
-                time.sleep(2 ** attempt)
-
-        record = {
-            "response_id": f"R{next_id:04d}",
-            "scenario_id": scenario["scenario_id"],
-            "condition": case["condition"],
-            "generation_index": case["generation_index"],
-            "model_id": model["model_id"],
-            "model_name": model.get("model_name"),
-            "model_version": version,
-            "provider": model["provider"],
-            "prompt_version": config["prompt_version"],
-            "scenarios_file": scenarios_path.name,
-            "prompt_text": case["prompt"],
-            "original_message": scenario["original_message"],
-            "generated_text": text,
-            "temperature": config["temperature"],
-            "max_tokens": config["max_output_tokens"],
-            "seed": config.get("seed"),
-            "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "status": status,
-            "error": error,
-            "retry_count": retries,
-        }
-        append_jsonl(output, record)
-        next_id += 1
-        log(f"{status.upper()} {record['response_id']} {key}")
-
-    print(f"Done. {output.relative_to(ROOT)} now has {next_id - 1} records.")
+    run_cases(cases, output, config, mock=args.mock, scenarios_name=scenarios_path.name,
+              prompt_source=prompt_source, retry_api_failures=args.retry_api_failures)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """Shared paths and loaders for the pipeline scripts."""
 
 import csv
+import hashlib
 import json
 from pathlib import Path
 
@@ -15,10 +16,25 @@ OUTPUTS_DIR = ROOT / "outputs"
 ANNOTATIONS_DIR = ROOT / "annotations"
 RESULTS_DIR = ROOT / "results"
 
+SCENARIOS_WORKING = DATA_DIR / "scenarios.csv"
+PILOT_SCENARIOS = DATA_DIR / "pilot_scenarios.csv"
+FROZEN_PROMPTS_DIR = PROMPTS_DIR / "frozen"
+
 RAW_GENERATIONS = OUTPUTS_DIR / "raw" / "generations.jsonl"
+PROCESSED_MESSAGES = OUTPUTS_DIR / "processed" / "messages.csv"
 ANONYMIZED_RESPONSES = OUTPUTS_DIR / "anonymized" / "responses.csv"
 ANONYMIZATION_KEY = OUTPUTS_DIR / "anonymized" / "anonymization_key_PRIVATE.csv"
 GENERATION_LOG = OUTPUTS_DIR / "logs" / "generation_log.txt"
+
+ORIGINAL_VALIDATION_DIR = ANNOTATIONS_DIR / "original_validation"
+BASELINE_ORIGINALS = RESULTS_DIR / "baseline_originals.csv"
+
+# Calibration material lives in its own directories and is never read by the main pipeline.
+CALIBRATION_OUTPUTS_DIR = OUTPUTS_DIR / "calibration"
+CALIBRATION_ANNOTATIONS_DIR = ANNOTATIONS_DIR / "calibration"
+
+SUCCESS = "success"
+API_FAILURE = "api_failure"
 
 SCENARIO_COLUMNS = [
     "scenario_id",
@@ -71,6 +87,24 @@ REQUIRED_SCORES = {
 
 ORIGINAL_BASELINE = "original_baseline"
 REWRITE = "rewrite"
+
+
+def scenario_text_sha(row):
+    """Fingerprint of the text a rater sees for an original message."""
+    text = row["situation"].strip() + "\n" + row["original_message"].strip()
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def generation_key(record):
+    return (record["scenario_id"], record["condition"], record["model_id"], record["generation_index"])
+
+
+def latest_records(records):
+    """Most recent record per (scenario, condition, model, generation)."""
+    latest = {}
+    for r in records:
+        latest[generation_key(r)] = r
+    return list(latest.values())
 
 
 def load_yaml(path):

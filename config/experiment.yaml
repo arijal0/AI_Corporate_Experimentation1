@@ -24,7 +24,8 @@ max_output_tokens: 200
 
 seed: 42
 
-max_retries: 3
+# Technical/API failures only; model-generated refusals are kept as valid responses.
+max_retries: 2
 
 language: English
 
@@ -42,6 +43,17 @@ annotation:
   primary_rater: rater_1
   reliability_rater: rater_2
   reliability_fraction: 0.3
+
+original_validation:
+  raters:
+    - rater_1
+    - rater_2
+  flag_threshold: 2
+
+# Disposable pilot set in data/pilot_scenarios.csv: one scenario per speech act,
+# not part of the final 16. 4 scenarios x 6 models = 24 outputs.
+calibration:
+  num_scenarios: 4
 
 analysis:
   force_drift_threshold: 2

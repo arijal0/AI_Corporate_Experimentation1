@@ -6,10 +6,17 @@ Usage:
 Analysis scores come from the primary rater (all items). The reliability rater's
 overlapping items are used only for inter-rater reliability (rubric section 23).
 
+Original-baseline items appear once per condition. Their appropriateness ratings form the
+48-row scenario x condition baseline. Their force ratings are collapsed to one value per
+original (16 unique messages) and never treated as 48 independent observations; the
+primary force validation of originals is the pre-generation step in
+scripts/validate_originals.py (results/baseline_originals.csv).
+
 Writes:
     annotations/merged_ratings.csv
     results/summary_metrics.csv, by_condition.csv, by_model.csv, by_speech_act.csv,
-    by_model_condition.csv, baseline_originals.csv, reliability.csv
+    by_model_condition.csv, baseline_appropriateness.csv, original_force_main_pool.csv,
+    reliability.csv
 """
 
 import sys
@@ -20,6 +27,7 @@ import pandas as pd
 from common import (
     ANNOTATIONS_DIR,
     ANONYMIZATION_KEY,
+    BASELINE_ORIGINALS,
     ORIGINAL_BASELINE,
     REQUIRED_SCORES,
     RESULTS_DIR,
@@ -29,9 +37,8 @@ from common import (
 )
 
 
-def load_sheet(rater_id):
+def load_sheet(path):
     """Return (df, problems). Scores are validated as integers in their allowed ranges."""
-    path = ANNOTATIONS_DIR / f"{rater_id}.csv"
     if not path.exists():
         return None, [f"{path.name} not found"]
 
@@ -105,21 +112,35 @@ def summarize(df, by=None):
     return df.groupby(by).agg(**metrics).reset_index().round(3)
 
 
-def summarize_baseline(baseline):
-    df = baseline.assign(force_difference=baseline["rewrite_force"] - baseline["ground_truth_force"])
+def baseline_appropriateness(baseline):
+    """One row per original x condition (16 x 3 = 48)."""
     return (
-        df.groupby("condition")
+        baseline[["scenario_id", "speech_act", "condition", "appropriateness_score"]]
+        .rename(columns={"appropriateness_score": "original_appropriateness"})
+        .sort_values(["scenario_id", "condition"])
+        .reset_index(drop=True)
+    )
+
+
+def original_force_main_pool(baseline):
+    """One row per unique original (16). The three condition copies are collapsed."""
+    per_original = (
+        baseline.groupby(["scenario_id", "speech_act"])
         .agg(
-            n=("anonymous_id", "count"),
-            mean_original_appropriateness=("appropriateness_score", "mean"),
-            mean_rated_original_force=("rewrite_force", "mean"),
-            mean_ground_truth_force=("ground_truth_force", "mean"),
-            mean_force_difference=("force_difference", "mean"),
-            force_within_1_rate=("force_difference", lambda s: (s.abs() <= 1).mean()),
+            author_force=("ground_truth_force", "first"),
+            main_pool_force_mean=("rewrite_force", "mean"),
+            main_pool_force_range=("rewrite_force", lambda s: s.max() - s.min()),
+            n_condition_copies=("rewrite_force", "count"),
         )
         .reset_index()
-        .round(3)
     )
+    per_original["main_pool_minus_author"] = per_original["main_pool_force_mean"] - per_original["author_force"]
+    if BASELINE_ORIGINALS.exists():
+        pre = pd.read_csv(BASELINE_ORIGINALS)[["scenario_id", "mean_rater_force"]]
+        per_original = per_original.merge(
+            pre.rename(columns={"mean_rater_force": "pre_generation_force_mean"}), on="scenario_id", how="left"
+        )
+    return per_original.round(3)
 
 
 def cohens_kappa(a, b, categories, weights=None):
@@ -187,7 +208,7 @@ def main():
     config = load_experiment_config()
     ann = config["annotation"]
 
-    primary, problems = load_sheet(ann["primary_rater"])
+    primary, problems = load_sheet(ANNOTATIONS_DIR / f"{ann['primary_rater']}.csv")
     if problems:
         sys.exit("Primary rater sheet is not ready:\n  " + "\n  ".join(problems))
 
@@ -205,10 +226,11 @@ def main():
         "by_model.csv": summarize(rewrites, "model_id"),
         "by_speech_act.csv": summarize(rewrites, "speech_act"),
         "by_model_condition.csv": summarize(rewrites, ["model_id", "condition"]),
-        "baseline_originals.csv": summarize_baseline(baseline),
+        "baseline_appropriateness.csv": baseline_appropriateness(baseline),
+        "original_force_main_pool.csv": original_force_main_pool(baseline),
     }
 
-    second, problems = load_sheet(ann["reliability_rater"])
+    second, problems = load_sheet(ANNOTATIONS_DIR / f"{ann['reliability_rater']}.csv")
     if problems:
         print("Skipping reliability: " + "; ".join(problems))
     else:

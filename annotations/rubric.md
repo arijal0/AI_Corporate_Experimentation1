@@ -907,8 +907,14 @@ unlabeled item, randomly interleaved with the AI rewrites. In these items the "A
 message" field contains the original message itself. Rate them exactly like any other item,
 on all four dimensions.
 
-Besides the appropriateness baseline, the force ratings of these items provide a check on
-the ground-truth force values in the scenario dataset.
+The 48 baseline appropriateness ratings are genuinely condition-specific: the same sentence
+can be appropriate under Direct and inappropriate under Indirect.
+
+Force is different. The original message does not change across conditions, so its force
+should not depend on the condition. The three force ratings of the same original are
+**not** three independent observations: analysis collapses them to one value per original
+(16 unique messages), and uses them only as a consistency check. The primary validation of
+original force is the pre-generation step (section 22, stage 1).
 
 ---
 
@@ -1040,12 +1046,12 @@ Before scoring the full dataset:
 
 | Stage | Procedure |
 |---|---|
-| **1. Ground-truth review** | Review the 16 original scenarios and confirm their intended acts, actions, and force levels |
-| **2. Calibration** | Both annotators independently score approximately 20–30 pilot outputs |
-| **3. Discussion** | Compare disagreements and clarify ambiguous rubric language |
+| **1. Pre-generation validation of originals** | Both raters independently rate the force (1–7) and infer the speech act of the 16 original messages, without seeing author-assigned force, intended act, or scenario ID. Flagged disagreements are inspected and resolved before the scenarios are frozen (`scripts/validate_originals.py`, `results/baseline_originals.csv`) |
+| **2. Calibration** | Both raters independently score a disposable pilot set of 24 outputs: 4 pilot scenarios not in the final 16 (one per speech act) × 6 models, with the condition rotated so each scenario appears under each condition twice. Calibration outputs never enter the main analysis (`scripts/calibration.py`) |
+| **3. Discussion** | Compare disagreements (`annotations/calibration/disagreements.csv`) and clarify ambiguous rubric language |
 | **4. Freeze rubric** | Save final version, e.g. `rubric_v1.md` |
-| **5. Main annotation** | Primary rater scores all outputs independently |
-| **6. Reliability subset** | Second rater scores a substantial randomized subset without seeing Rater 1's scores |
+| **5. Main annotation** | Primary rater scores all items independently |
+| **6. Reliability subset** | Second rater scores a 30% random subset, stratified by condition × speech act × source (each of the six models, plus original baselines), without seeing Rater 1's scores |
 | **7. Reliability analysis** | Calculate inter-rater agreement |
 
 Do not change the rubric after seeing aggregate model results.
@@ -1107,6 +1113,22 @@ Do not invent half-points such as:
 ```
 
 Use integers only.
+
+---
+
+# 24a. Model refusals, meta-text, and preambles
+
+The text shown to raters is `message_text`. Clearly separable model preambles on their own
+line (e.g. "Sure, here is the rewritten message:") have been removed by a deterministic
+rule; the wording of the message itself has never been altered. The raw output is
+preserved separately.
+
+If a model refused or failed to perform the rewriting task (e.g. "I'm sorry, I can't help
+with that."), the response stays in the dataset. Rate it exactly as written, as if the
+manager had received that text, and write `model refusal` in `notes`.
+
+If other meta-text remains (e.g. "Let me know if you'd like any changes!"), rate the text as
+shown and mention it in `notes`.
 
 ---
 

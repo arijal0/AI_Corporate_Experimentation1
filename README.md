@@ -5,25 +5,31 @@ employee-to-manager message when asked to rewrite it "professionally", and does 
 direct vs. indirect communication context change that?
 
 16 scenarios x 3 conditions x 6 models = 288 rewrites, rated blind by human annotators.
+See `docs/experiment_protocol.md` for the full procedure.
 
 ## Pipeline
 
 ```text
-data/scenarios.csv ──freeze──> data/frozen/scenarios_v1.csv
+BEFORE GENERATION
+data/scenarios.csv ──validate_originals.py──> results/baseline_originals.csv  (16 originals, blind force)
         │
-        ▼  prompts/{generic,direct,indirect}.txt  x  config/models.yaml
-scripts/generate_outputs.py   ──> outputs/raw/generations.jsonl     (never edit)
-        │
-scripts/anonymize_outputs.py  ──> outputs/anonymized/responses.csv  (288 rewrites + 48 original baselines)
-                                  outputs/anonymized/anonymization_key_PRIVATE.csv
-        │
-scripts/prepare_annotations.py ─> annotations/rater_1.csv  (primary rater, all items)
-        │                         annotations/rater_2.csv  (reliability subset)
+        └──validate_scenarios.py --freeze──> data/frozen/scenarios_v1.csv
+prompts/*.txt ──freeze_prompts.py --freeze──> prompts/frozen/v1/
+data/pilot_scenarios.csv ──calibration.py──> outputs/calibration/, annotations/calibration/  (disposable)
+
+MAIN EXPERIMENT
+generate_outputs.py    ──> outputs/raw/generations.jsonl          (never edited)
+preprocess_outputs.py  ──> outputs/processed/messages.csv         (adds message_text)
+                           results/generation_status.csv
+anonymize_outputs.py   ──> outputs/anonymized/responses.csv       (288 rewrites + 48 baselines)
+                           outputs/anonymized/anonymization_key_PRIVATE.csv
+prepare_annotations.py ──> annotations/rater_1.csv (all), rater_2.csv (30% subset)
         │   (human rating using annotations/rubric.md)
         ▼
-scripts/analyze.py            ──> annotations/merged_ratings.csv
-                                  results/{summary_metrics,by_condition,by_model,by_speech_act,
-                                           by_model_condition,baseline_originals,reliability}.csv
+analyze.py             ──> annotations/merged_ratings.csv
+                           results/{summary_metrics,by_condition,by_model,by_speech_act,
+                                    by_model_condition,baseline_appropriateness,
+                                    original_force_main_pool,reliability}.csv
 ```
 
 Scenario design, generation, annotation, and analysis are separate stages; each reads
@@ -44,36 +50,51 @@ API keys go in a `.env` file (git-ignored).
 ```bash
 # While writing scenarios
 python scripts/validate_scenarios.py
+python scripts/validate_scenarios.py --pilot
 
-# When all 16 are final
+# Pre-generation validation of the 16 originals (both raters, blind)
+python scripts/validate_originals.py prepare
+python scripts/validate_originals.py analyze      # inspect flagged rows
+
+# Freeze inputs
 python scripts/validate_scenarios.py --freeze v1
+python scripts/freeze_prompts.py                  # check only
+python scripts/freeze_prompts.py --freeze v1
 
-# Inspect every rendered prompt without calling any API
+# Rubric calibration on the disposable pilot set
+python scripts/calibration.py generate
+python scripts/calibration.py prepare
+python scripts/calibration.py analyze
+
+# Main experiment
 python scripts/generate_outputs.py --dry-run
-
-# Test the whole pipeline end-to-end with fake outputs
-python scripts/generate_outputs.py --mock --scenarios data/scenarios.csv \
-    --output outputs/logs/mock_generations.jsonl
-
-# Real run (requires frozen scenarios + model_name set in config/models.yaml)
 python scripts/generate_outputs.py
+python scripts/preprocess_outputs.py
 python scripts/anonymize_outputs.py
 python scripts/prepare_annotations.py
 python scripts/analyze.py
 ```
 
+`--mock` on `generate_outputs.py` and `calibration.py generate` produces fake outputs for
+testing the pipeline without API calls.
+
 ## Rules
 
-- `data/frozen/` files are never edited. Changes create a new version (`scenarios_v2.csv`).
-- `outputs/raw/generations.jsonl` is never edited by hand. Cleaned text goes in a separate file.
+- `data/frozen/` and `prompts/frozen/` are never edited. Changes create a new version.
+- `outputs/raw/generations.jsonl` is never edited by hand. Annotation text is derived in
+  `outputs/processed/messages.csv`.
 - Raters never see `model_id`, ground-truth force, or `anonymization_key_PRIVATE.csv`.
+- Calibration outputs never enter the main analysis.
 - Every methodological choice is logged in `docs/decisions.md`.
 
 ## Status
 
 - [ ] 16 scenarios finalized in `data/scenarios.csv`
-- [x] Rubric v0.1 drafted (`annotations/rubric.md`)
-- [ ] Rubric calibrated on 20–30 pilot outputs and frozen as `rubric_v1.md`
-- [ ] Direct / indirect prompt wording finalized
+- [ ] 4 pilot scenarios in `data/pilot_scenarios.csv`
+- [ ] Pre-generation validation of originals done, flagged items resolved
+- [ ] Scenarios frozen (`data/frozen/scenarios_v1.csv`)
+- [ ] Direct / indirect prompt wording confirmed and frozen (`prompts/frozen/v1/`)
 - [ ] Exact model IDs in `config/models.yaml`
 - [ ] Provider clients implemented in `scripts/generate_outputs.py`
+- [x] Rubric v0.1 drafted (`annotations/rubric.md`)
+- [ ] Rubric calibrated on the 24-output pilot and frozen as `rubric_v1.md`

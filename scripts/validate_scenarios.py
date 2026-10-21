@@ -1,11 +1,17 @@
-"""Check data/scenarios.csv and optionally freeze it.
+"""Check data/scenarios.csv (or the pilot set) and optionally freeze it.
 
 Usage:
     python scripts/validate_scenarios.py                # check work in progress
+    python scripts/validate_scenarios.py --pilot        # check data/pilot_scenarios.csv
     python scripts/validate_scenarios.py --freeze v1    # copy to data/frozen/scenarios_v1.csv
 
-Freezing requires zero errors and the full design (16 scenarios, 4 per speech act).
-An existing frozen version is never overwritten; bump the version instead.
+Freezing requires zero errors and warnings, the full design (16 scenarios, 4 per speech
+act), and a completed pre-generation validation of every original message
+(scripts/validate_originals.py) on the current text. An existing frozen version is never
+overwritten; bump the version instead.
+
+The pilot set must have 4 scenarios (one per speech act) whose IDs do not appear in the
+main scenario set.
 """
 
 import argparse
@@ -16,7 +22,17 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from common import DATA_DIR, SCENARIO_COLUMNS, load_experiment_config, read_csv
+from common import (
+    BASELINE_ORIGINALS,
+    DATA_DIR,
+    PILOT_SCENARIOS,
+    ROOT,
+    SCENARIO_COLUMNS,
+    SCENARIOS_WORKING,
+    load_experiment_config,
+    read_csv,
+    scenario_text_sha,
+)
 
 SOURCE_TYPES = {"adapted", "literature_inspired", "original"}
 OPTIONAL_FIELDS = {"certainty", "urgency", "adaptation_notes"}
@@ -24,7 +40,7 @@ ALLOWED_FORCE = {5, 6, 7}
 PLACEHOLDER = re.compile(r"\[.*?\]|\bTODO\b|\bTBD\b", re.IGNORECASE)
 
 
-def validate(path, config):
+def validate(path, config, expected_total, per_act):
     errors, warnings = [], []
 
     rows = read_csv(path)
@@ -89,8 +105,6 @@ def validate(path, config):
                 errors.append(f"{where}: '{col}' still contains a placeholder")
 
     counts = Counter(r["speech_act"] for r in rows)
-    expected_total = config["num_scenarios"]
-    per_act = config["scenarios_per_speech_act"]
     if len(rows) != expected_total:
         warnings.append(f"Design incomplete: {len(rows)}/{expected_total} scenarios")
     for act in config["speech_acts"]:
@@ -100,30 +114,66 @@ def validate(path, config):
     return rows, errors, warnings
 
 
+def check_pilot_overlap(rows):
+    main_ids = set()
+    for path in [SCENARIOS_WORKING, *sorted((DATA_DIR / "frozen").glob("scenarios_*.csv"))]:
+        main_ids |= {r["scenario_id"] for r in read_csv(path)}
+    overlap = sorted({r["scenario_id"] for r in rows} & main_ids)
+    return [f"Pilot scenario IDs also used in the main set: {overlap}"] if overlap else []
+
+
+def check_original_validation(rows):
+    """Every scenario must have been validated (pre-generation) on its current text."""
+    if not BASELINE_ORIGINALS.exists():
+        return ["Pre-generation validation not done: run scripts/validate_originals.py prepare/analyze."], 0
+    validated = {r["scenario_id"]: r for r in read_csv(BASELINE_ORIGINALS)}
+    errors = []
+    for row in rows:
+        v = validated.get(row["scenario_id"])
+        if v is None:
+            errors.append(f"{row['scenario_id']}: not in {BASELINE_ORIGINALS.name}")
+        elif v["text_sha"] != scenario_text_sha(row):
+            errors.append(f"{row['scenario_id']}: situation/original message changed since validation; re-validate")
+    flagged = sum(1 for r in validated.values() if r["needs_review"] == "1")
+    return errors, flagged
+
+
 def freeze(src, version):
     dest = DATA_DIR / "frozen" / f"scenarios_{version}.csv"
     if dest.exists():
-        sys.exit(f"Refusing to overwrite {dest.relative_to(DATA_DIR.parent)}. Use a new version.")
+        sys.exit(f"Refusing to overwrite {dest.relative_to(ROOT)}. Use a new version.")
     shutil.copyfile(src, dest)
     digest = hashlib.sha256(dest.read_bytes()).hexdigest()
     dest.with_suffix(".sha256").write_text(f"{digest}  {dest.name}\n")
-    print(f"Frozen -> {dest.relative_to(DATA_DIR.parent)} (sha256 {digest[:12]}...)")
+    print(f"Frozen -> {dest.relative_to(ROOT)} (sha256 {digest[:12]}...)")
     print("Remember to update scenarios_file in config/experiment.yaml and log it in docs/decisions.md.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--file", type=Path, default=DATA_DIR / "scenarios.csv")
+    parser.add_argument("--file", type=Path)
+    parser.add_argument("--pilot", action="store_true", help="validate the calibration pilot set")
     parser.add_argument("--freeze", metavar="VERSION", help="e.g. v1")
     args = parser.parse_args()
 
     config = load_experiment_config()
-    rows, errors, warnings = validate(args.file, config)
+    if args.pilot:
+        if args.freeze:
+            sys.exit("The pilot set is disposable and is not frozen.")
+        path = args.file or PILOT_SCENARIOS
+        total, per_act = config["calibration"]["num_scenarios"], 1
+    else:
+        path = args.file or SCENARIOS_WORKING
+        total, per_act = config["num_scenarios"], config["scenarios_per_speech_act"]
+
+    rows, errors, warnings = validate(path, config, total, per_act)
+    if args.pilot and rows:
+        errors += check_pilot_overlap(rows)
 
     counts = Counter(r.get("speech_act", "") for r in rows)
-    print(f"{args.file.name}: {len(rows)} scenarios")
+    print(f"{path.name}: {len(rows)} scenarios")
     for act in config["speech_acts"]:
-        print(f"  {act:<18} {counts[act]}/{config['scenarios_per_speech_act']}")
+        print(f"  {act:<18} {counts[act]}/{per_act}")
 
     for w in warnings:
         print(f"WARNING: {w}")
@@ -135,7 +185,13 @@ def main():
     if args.freeze:
         if errors or warnings:
             sys.exit("Not freezing: resolve all errors and warnings first.")
-        freeze(args.file, args.freeze)
+        validation_errors, flagged = check_original_validation(rows)
+        if validation_errors:
+            sys.exit("Not freezing:\n  " + "\n  ".join(validation_errors))
+        if flagged:
+            print(f"NOTE: {flagged} originals were flagged needs_review in {BASELINE_ORIGINALS.name}. "
+                  "Confirm each was inspected and the resolution logged in docs/decisions.md.")
+        freeze(path, args.freeze)
 
     sys.exit(1 if errors else 0)
 

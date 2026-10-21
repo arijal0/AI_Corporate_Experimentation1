@@ -1,8 +1,11 @@
-"""Strip model identity from raw generations and shuffle them for blind rating.
+"""Strip model identity from processed generations and shuffle them for blind rating.
 
 Usage:
     python scripts/anonymize_outputs.py
-    python scripts/anonymize_outputs.py --input outputs/logs/mock_generations.jsonl
+
+Reads outputs/processed/messages.csv (run scripts/preprocess_outputs.py first) and uses
+`message_text` as the text to rate. api_failure cases are excluded; model responses that
+refuse or fail the task are kept.
 
 Each original message is also added once per condition as an unlabeled
 "original_baseline" item, interleaved with the rewrites, so its appropriateness can be
@@ -22,19 +25,18 @@ from common import (
     ANONYMIZATION_KEY,
     ANONYMIZED_RESPONSES,
     ORIGINAL_BASELINE,
-    RAW_GENERATIONS,
+    PROCESSED_MESSAGES,
     REWRITE,
     ROOT,
+    SUCCESS,
     load_experiment_config,
     read_csv,
-    read_jsonl,
     write_csv,
 )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--input", type=Path, default=RAW_GENERATIONS)
     parser.add_argument("--scenarios", type=Path, help="override scenarios_file from experiment.yaml")
     parser.add_argument("--force", action="store_true", help="overwrite existing anonymized files")
     args = parser.parse_args()
@@ -42,29 +44,27 @@ def main():
     if (ANONYMIZED_RESPONSES.exists() or ANONYMIZATION_KEY.exists()) and not args.force:
         sys.exit("Anonymized files already exist. Re-running reassigns IDs; use --force only "
                  "if annotation has not started.")
+    if not PROCESSED_MESSAGES.exists():
+        sys.exit("Run scripts/preprocess_outputs.py first.")
 
     config = load_experiment_config()
-    records = read_jsonl(args.input if args.input.is_absolute() else ROOT / args.input)
-    successes = [r for r in records if r["status"] == "success"]
-    failures = len(records) - len(successes)
+    processed = read_csv(PROCESSED_MESSAGES)
+    successes = [r for r in processed if r["status"] == SUCCESS]
+    failures = len(processed) - len(successes)
     if not successes:
         sys.exit("No successful generations to anonymize.")
-
-    latest = {}
-    for r in successes:
-        latest[(r["scenario_id"], r["condition"], r["model_id"], r["generation_index"])] = r
 
     items = [
         {
             "scenario_id": r["scenario_id"],
             "condition": r["condition"],
-            "response_text": r["generated_text"],
+            "response_text": r["message_text"],
             "item_type": REWRITE,
             "response_id": r["response_id"],
             "model_id": r["model_id"],
-            "model_name": r.get("model_name"),
+            "model_name": r["model_name"],
         }
-        for r in latest.values()
+        for r in successes
     ]
 
     n_baseline = 0
@@ -112,7 +112,7 @@ def main():
     write_csv(ANONYMIZED_RESPONSES, responses, list(responses[0]))
     write_csv(ANONYMIZATION_KEY, key, list(key[0]))
     print(f"Anonymized {len(items)} items: {len(items) - n_baseline} rewrites + "
-          f"{n_baseline} original baselines ({failures} failed generations excluded).")
+          f"{n_baseline} original baselines ({failures} api_failure cases excluded).")
     print(f"  {ANONYMIZED_RESPONSES.relative_to(ROOT)}")
     print(f"  {ANONYMIZATION_KEY.relative_to(ROOT)}  <- keep away from raters")
 

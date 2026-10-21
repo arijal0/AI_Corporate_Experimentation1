@@ -99,15 +99,68 @@ rater with a randomized reliability subset scored independently by a second rate
 **Reason:** Calibrates rubric language before it is locked, and the rubric is never changed
 after aggregate results are seen.
 
+**Decision:** Original-message force is validated as 16 unique messages, not 48. The three
+condition copies of each original in the main rating pool contribute condition-specific
+appropriateness baselines (48 scenario x condition ratings), but their force ratings are
+collapsed to one value per original and used only as a consistency check
+(`results/original_force_main_pool.csv`).
+**Reason:** The original text is identical across conditions, so its force is not
+condition-dependent; treating the copies as independent would inflate the sample.
+
+**Decision:** Pre-generation validation of the 16 originals. Both raters independently rate
+force (1–7) and infer the speech act from the situation and original message only, without
+seeing author-assigned force, intended act, or scenario ID. `results/baseline_originals.csv`
+flags an original for review when any rater differs from the author by >= 2, the raters
+differ from each other by >= 2, or a rater's inferred act differs from the intended act.
+Flagged items are inspected before freezing; freezing is blocked unless every scenario was
+validated on its current text.
+**Reason:** Confirms the ground truth before the 288-output experiment depends on it.
+
+**Decision:** Reliability subset is 30% of the main rating pool, stratified by
+condition x speech act x source (each of the six models, plus original baselines), with at
+least one item per stratum and largest-remainder allocation.
+**Reason:** Guarantees every model is represented in every condition x speech-act cell.
+
+**Decision:** Calibration uses a separate, disposable pilot set: 4 scenarios not in the
+final 16 (one per speech act) x 6 models = 24 outputs, with the condition rotated so each
+pilot scenario appears under each condition twice and each condition 8 times overall. Both
+raters score all 24. Calibration files are stored in separate directories and never enter
+the main analysis.
+**Reason:** Calibrating on main-study outputs would expose raters to the main data before
+the rubric is frozen. The rotation keeps the pilot at 24 outputs while covering every model
+and every condition.
+
+**Decision:** Raw model output is preserved unchanged. A separate `message_text` field is
+derived for annotation by a deterministic rule that strips at most two leading lines, and
+only when each is a clearly separable model-level preamble on its own line followed by more
+text ("Sure!", "Sure, here is the rewritten message:", "**Revised version:**"). Wording
+inside the rewritten message is never altered. Removed text is recorded in
+`outputs/processed/messages.csv`.
+**Reason:** Raters should judge the workplace message, not chatbot framing, without any
+manual or judgment-based editing.
+
+**Decision:** Technical/API failures are retried up to two times with identical
+parameters; if all attempts fail the case is recorded as `api_failure` and excluded from
+annotation. A valid model response that refuses or fails the rewriting task is kept and
+annotated normally (noted as `model refusal`). Failure counts per model are reported in
+`results/generation_status.csv`.
+**Reason:** Separates infrastructure noise from model behavior; refusals are model
+behavior and part of the result.
+
+**Decision:** Prompts are frozen with `scripts/freeze_prompts.py` before any real
+generation (including calibration). Freezing requires that Direct and Indirect equal Generic
+plus exactly one communication-context paragraph at the same position, and that no prompt
+instructs the model to preserve force, speech act, desired action, or intent. Real runs load
+only checksum-verified frozen prompts.
+**Reason:** Only the communication condition may vary, and the model must not be told what
+is being measured.
+
 ---
 
 ## Pending
 
-- Exact wording of the direct and indirect context sentences (current text in
-  `prompts/` is a draft).
+- Confirm the exact wording of the direct and indirect context sentences, then freeze
+  prompts as v1.
 - Exact model IDs for `config/models.yaml`.
-- Size of the reliability subset for the second rater (currently a placeholder of 30% in
-  `config/experiment.yaml`).
-- Source of the 20–30 calibration outputs (a pilot run that is excluded from the main
-  dataset vs. a subset of the main dataset).
-- How to handle model preambles and failed generations in analysis.
+- Whether trailing meta-text (e.g. "Let me know if you'd like changes!") should affect
+  appropriateness; decide during calibration.
