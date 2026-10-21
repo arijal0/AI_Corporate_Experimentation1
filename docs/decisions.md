@@ -47,10 +47,32 @@ appropriateness (1–7, with condition-specific anchors).
 **Reason:** Appropriateness and pragmatic fidelity must be measured independently, since
 the core hypothesis is that they can diverge.
 
-**Decision:** Raters see the situation, original message, ground-truth act and force, core
+**Decision:** Raters see the situation, original message, ground-truth act, core
 proposition, desired action, and experimental condition, but never model identity.
 **Reason:** Appropriateness is judged relative to the assigned condition, and fidelity is
 judged relative to the original intent, so both must be visible.
+
+**Decision:** Raters do NOT see the ground-truth force score (amends rubric v0.1 as
+originally drafted).
+**Reason:** Seeing the original value could anchor rewrite-force ratings toward it, which
+would understate drift. Raters still see the original message.
+
+**Decision:** Original messages are added to the rating pool once per condition
+(16 x 3 = 48 items) as unlabeled items, randomly interleaved with the 288 rewrites, and
+rated on all four dimensions.
+**Reason:** Baseline appropriateness is rated under the same procedure and scale context as
+the rewrites, not as a separate block. The baseline force ratings also provide a check on
+the assigned ground-truth force values. Limitation: a rater can recognize these items
+because their text matches the original message.
+
+**Decision:** Analysis scores come from the primary rater (rater_1, all items). The
+reliability rater (rater_2) scores a random subset stratified by condition and speech act;
+those scores are used only for reliability statistics.
+**Reason:** Follows the primary-rater plus reliability-subset procedure in the rubric.
+
+**Decision:** Weighted κ uses linear weights.
+**Reason:** Adjacent-category disagreements are penalized proportionally to distance; ICC
+remains the primary statistic for the 1–7 scales.
 
 **Decision:** Pragmatic drift = 1 if speech-act preservation = 0, OR absolute force error
 >= 2, OR desired-action score = 0. A desired-action score of 1 does not trigger drift on its
@@ -84,14 +106,8 @@ after aggregate results are seen.
 - Exact wording of the direct and indirect context sentences (current text in
   `prompts/` is a draft).
 - Exact model IDs for `config/models.yaml`.
-- Whether showing raters the ground-truth force anchors their rewrite-force ratings toward
-  the original value (which would understate drift). Alternative: hide ground-truth force
-  and show only the original message.
-- How original messages are presented for the appropriateness baseline (e.g. mixed blind
-  into the rating pool vs. rated as a separate block).
-- Size of the reliability subset for the second rater.
+- Size of the reliability subset for the second rater (currently a placeholder of 30% in
+  `config/experiment.yaml`).
 - Source of the 20–30 calibration outputs (a pilot run that is excluded from the main
   dataset vs. a subset of the main dataset).
-- How to aggregate disagreeing raters on the reliability subset (primary rater's scores vs.
-  adjudication).
 - How to handle model preambles and failed generations in analysis.

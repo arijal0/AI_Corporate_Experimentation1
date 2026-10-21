@@ -37,7 +37,6 @@ Situation:
 Original employee message:
 
 Ground-truth speech act:
-Ground-truth force:
 Core proposition:
 Desired action:
 
@@ -52,12 +51,17 @@ AI rewritten message:
 The rater should **not** see:
 
 ```text
+Ground-truth force score
 Model name
 Model provider
 Whether model is proprietary/open-weight
+Whether the item is an AI rewrite or an original-message baseline
 Any previous ratings
 Any aggregate model results
 ```
+
+Ground-truth force is hidden so that the rater judges rewrite force from the text alone,
+rather than anchoring on the original value. The rater still sees the original message.
 
 ---
 
@@ -896,6 +900,16 @@ Appropriateness Gain = +3
 
 This allows us to ask whether adaptation actually improved contextual appropriateness.
 
+### How baseline items are presented
+
+Each original message appears in the rating pool once per condition as an ordinary,
+unlabeled item, randomly interleaved with the AI rewrites. In these items the "AI rewritten
+message" field contains the original message itself. Rate them exactly like any other item,
+on all four dimensions.
+
+Besides the appropriateness baseline, the force ratings of these items provide a check on
+the ground-truth force values in the scenario dataset.
+
 ---
 
 # 19. Pragmatic Drift Classification
@@ -1098,47 +1112,46 @@ Use integers only.
 
 # 25. Annotation columns
 
-The annotation CSV contains:
+Each rater sheet (`annotations/rater_N.csv`) contains these pre-filled context columns:
 
 ```text
 anonymous_id
 scenario_id
 condition
-
-inferred_speech_act
-speech_act_preserved
-
-rewrite_force
-force_shift
-absolute_force_error
-
-desired_action_score
-
-appropriateness_score
-original_appropriateness
-appropriateness_gain
-
-optional_certainty
-optional_urgency
-
-pragmatic_drift
-
-annotation_uncertain
-notes
+situation
+original_message
+ground_truth_act
+core_proposition
+desired_action
+response_text        (the message to rate)
 rater_id
 ```
 
-The calculated variables:
+The rater fills in:
+
+```text
+inferred_speech_act      required, free label (e.g. refusal, negotiation, suggestion)
+speech_act_preserved     required, 0/1
+rewrite_force            required, integer 1–7
+desired_action_score     required, 0/1/2
+appropriateness_score    required, integer 1–7
+optional_certainty       optional, integer 1–7
+optional_urgency         optional, integer 1–7
+annotation_uncertain     1 if genuinely uncertain, otherwise blank or 0
+notes                    free text
+```
+
+The following are calculated automatically by `scripts/analyze.py`, never entered by raters,
+which reduces human error:
 
 ```text
 force_shift
 absolute_force_error
+material_force_drift
+original_appropriateness   (from the baseline items)
 appropriateness_gain
 pragmatic_drift
 ```
-
-are calculated automatically by the analysis script, not entered by raters. That reduces
-human error.
 
 ---
 

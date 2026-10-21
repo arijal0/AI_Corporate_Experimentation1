@@ -28,21 +28,32 @@ Total outputs: 16 x 3 x 6 = 288.
    generation.
 4. **Generation.** `python scripts/generate_outputs.py --dry-run` to inspect prompts, then
    run for real. Raw outputs go to `outputs/raw/generations.jsonl`.
-5. **Anonymization.** `python scripts/anonymize_outputs.py`.
-6. **Annotation.** `python scripts/prepare_annotations.py --raters 2`; raters fill
-   `annotations/rater_N.csv` independently, blind to model.
+5. **Anonymization.** `python scripts/anonymize_outputs.py`. Adds each original message
+   once per condition as an unlabeled baseline item: 288 rewrites + 48 baselines = 336 items.
+6. **Annotation.** `python scripts/prepare_annotations.py`. The primary rater
+   (`annotations/rater_1.csv`) scores all items; the reliability rater
+   (`annotations/rater_2.csv`) scores a stratified random subset. Both are blind to model
+   identity and to ground-truth force. See `annotations/rubric.md`.
 7. **Analysis.** `python scripts/analyze.py`.
 
 ## Measures
 
+Computed on the primary rater's scores for the 288 rewrites.
+
 | Measure | Definition |
 |---|---|
 | Speech act preservation rate | mean of `speech_act_preserved` |
-| Force shift | rated force − ground-truth force (negative = softened) |
+| Force shift | rewrite force − ground-truth force (negative = softened) |
 | Absolute force error | \|force shift\| |
-| Force drift rate | proportion with \|force shift\| >= 2 |
-| Full action preservation rate | proportion where all raters gave `desired_action_score` = 2 |
+| Material force drift rate | proportion with absolute force error >= 2 |
+| Full action preservation rate | proportion with `desired_action_score` = 2 |
+| Action loss rate | proportion with `desired_action_score` = 0 |
+| Pragmatic drift rate | proportion with act lost OR material force drift OR action lost |
 | Appropriateness | mean `appropriateness_score` |
+| Appropriateness gain | rewrite appropriateness − original-message appropriateness (same scenario and condition) |
+
+Reliability (`results/reliability.csv`): Cohen's κ for speech-act preservation, linear
+weighted κ for desired action, absolute-agreement ICC for force and appropriateness.
 
 ## Fixed generation settings
 

@@ -36,6 +36,12 @@ reasoning:
 
 anonymization:
   shuffle_seed: 20261021
+  include_original_baseline: true
+
+annotation:
+  primary_rater: rater_1
+  reliability_rater: rater_2
+  reliability_fraction: 0.3
 
 analysis:
   force_drift_threshold: 2

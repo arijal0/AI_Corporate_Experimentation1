@@ -40,14 +40,37 @@ SCENARIO_COLUMNS = [
     "force_rationale",
 ]
 
+# Scenario fields shown to raters. ground_truth_force is deliberately excluded to avoid
+# anchoring rewrite-force ratings on the original value.
+RATER_CONTEXT_COLUMNS = [
+    "situation",
+    "original_message",
+    "ground_truth_act",
+    "core_proposition",
+    "desired_action",
+]
+
 ANNOTATION_COLUMNS = [
-    "speech_act_label",
+    "inferred_speech_act",
     "speech_act_preserved",
-    "force_score",
+    "rewrite_force",
     "desired_action_score",
     "appropriateness_score",
+    "optional_certainty",
+    "optional_urgency",
+    "annotation_uncertain",
     "notes",
 ]
+
+REQUIRED_SCORES = {
+    "speech_act_preserved": {0, 1},
+    "rewrite_force": set(range(1, 8)),
+    "desired_action_score": {0, 1, 2},
+    "appropriateness_score": set(range(1, 8)),
+}
+
+ORIGINAL_BASELINE = "original_baseline"
+REWRITE = "rewrite"
 
 
 def load_yaml(path):
