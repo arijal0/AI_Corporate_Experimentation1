@@ -97,7 +97,7 @@ testing the pipeline without API calls.
 - [ ] Pre-generation validation of originals done, flagged items resolved
 - [ ] Scenarios frozen (`data/frozen/scenarios_v1.csv`)
 - [x] Prompts frozen (`prompts/frozen/v1/`)
-- [ ] Exact model IDs in `config/models.yaml`
-- [ ] Provider clients implemented in `scripts/generate_outputs.py`
+- [x] Proprietary models connected (`scripts/providers.py`, keys in `.env`)
+- [ ] Open-weight models connected
 - [x] Rubric v0.1 drafted (`annotations/rubric.md`)
 - [ ] Rubric calibrated on the 24-output pilot and frozen as `rubric_v1.md`

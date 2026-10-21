@@ -40,6 +40,7 @@ from common import (
     read_jsonl,
 )
 from freeze_prompts import verify_frozen
+from providers import CALLERS, FatalRequestError
 
 
 def load_prompts(config, require_frozen):
@@ -63,27 +64,24 @@ def render_prompt(template, scenario):
 
 
 def call_model(model, prompt, config):
-    """Return (generated_text, model_version) for one request.
+    """Return {"text", "model_version", "finish_reason"} for one request.
 
-    Raise an exception for technical/API failures (network, rate limit, server error,
-    timeout); those are retried. Return whatever text the model produces otherwise.
-    Provider clients are intentionally not wired up yet; implement each branch once
-    exact model IDs are fixed in config/models.yaml.
+    Technical/API failures raise and are retried; configuration errors raise
+    FatalRequestError and stop the run. Any text the model returns is a valid response.
     """
-    provider = model["provider"]
-    if provider == "openai":
-        raise NotImplementedError("OpenAI client not implemented yet")
-    if provider == "anthropic":
-        raise NotImplementedError("Anthropic client not implemented yet")
-    if provider == "google":
-        raise NotImplementedError("Google client not implemented yet")
-    if provider == "hosted_provider":
-        raise NotImplementedError("Hosted open-weight provider client not implemented yet")
-    raise ValueError(f"Unknown provider: {provider}")
+    caller = CALLERS.get(model["provider"])
+    if caller is None:
+        raise NotImplementedError(f"No client implemented for provider '{model['provider']}'")
+    return caller(model, prompt, config)
 
 
 def mock_call(model, prompt, config, scenario):
-    return f"[MOCK {model['model_id']}] {scenario['original_message']}", "mock"
+    return {
+        "text": f"[MOCK {model['model_id']}] {scenario['original_message']}",
+        "model_version": "mock",
+        "finish_reason": "stop",
+        "applied_params": {"mock": True},
+    }
 
 
 def log(message):
@@ -129,18 +127,19 @@ def run_cases(cases, output, config, *, mock, scenarios_name, prompt_source,
         if previous == SUCCESS or (previous == API_FAILURE and not retry_api_failures):
             continue
 
-        text, version, status, error, attempts = None, None, API_FAILURE, None, 0
+        result, status, error, attempts = {}, API_FAILURE, None, 0
         for attempt in range(max_retries + 1):
             attempts = attempt + 1
             try:
                 if mock:
-                    text, version = mock_call(model, case["prompt"], config, scenario)
+                    result = mock_call(model, case["prompt"], config, scenario)
                 else:
-                    text, version = call_model(model, case["prompt"], config)
+                    result = call_model(model, case["prompt"], config)
                 status, error = SUCCESS, None
                 break
-            except NotImplementedError:
-                raise
+            except (NotImplementedError, FatalRequestError) as exc:
+                log(f"FATAL {key} {type(exc).__name__}: {exc}")
+                sys.exit(f"Stopping: {model['model_id']} request is misconfigured, not a transient failure.\n{exc}")
             except Exception as exc:
                 error = f"{type(exc).__name__}: {exc}"
                 log(f"API_ERROR {key} attempt={attempts} error={error}")
@@ -154,17 +153,16 @@ def run_cases(cases, output, config, *, mock, scenarios_name, prompt_source,
             "generation_index": case["generation_index"],
             "model_id": model["model_id"],
             "model_name": model.get("model_name"),
-            "model_version": version,
+            "model_version": result.get("model_version"),
             "provider": model["provider"],
             "prompt_version": config["prompt_version"],
             "prompt_source": prompt_source,
             "scenarios_file": scenarios_name,
             "prompt_text": case["prompt"],
             "original_message": scenario["original_message"],
-            "generated_text": text,
-            "temperature": config["temperature"],
-            "max_tokens": config["max_output_tokens"],
-            "seed": config.get("seed"),
+            "generated_text": result.get("text"),
+            "finish_reason": result.get("finish_reason"),
+            "applied_params": result.get("applied_params"),
             "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "status": status,
             "error": error,

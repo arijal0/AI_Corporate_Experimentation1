@@ -169,10 +169,33 @@ scenario contains, and neither mentions what is being measured.
 with rotated conditions.
 **Reason:** Covers every model and every condition at the requested pilot size.
 
+**Decision:** Proprietary models: `gpt-5.6-luna` (GPT-5.6 Luna), `claude-haiku-5-5`
+(Claude Haiku 5.5), `gemini-3.1-flash-lite` (Gemini 3.1 Flash-Lite, stable release rather
+than `-preview`). IDs confirmed against each provider's model list. None is a dated
+snapshot, so each raw record stores the `model_version` the API reports.
+**Reason:** Chosen by the researcher; exact IDs verified rather than guessed.
+
+**Decision:** Generation settings actually applied per provider (stored per record in
+`applied_params`):
+- OpenAI (Chat Completions): temperature 0, max_completion_tokens 200, seed 42,
+  reasoning_effort "none".
+- Google (Gemini API): temperature 0, max_output_tokens 200, seed 42, thinking_budget 0.
+- Anthropic (Messages API): max_tokens 200, thinking disabled. **No temperature and no
+  seed**: the API rejects `temperature` for `claude-haiku-5-5` ("Extra inputs are not
+  permitted"), and the Messages API has no seed. Claude outputs therefore use the provider's
+  default sampling and may not be reproducible run to run.
+SDK automatic retries are disabled so the pipeline's own retry rule (2 retries, identical
+parameters) is the only one applied. Authentication, unknown-model, and invalid-parameter
+errors stop the run instead of being recorded as `api_failure`.
+**Reason:** Matches the protocol where the APIs allow it; the Anthropic deviation is a
+provider constraint and must be reported as a limitation.
+
 ---
 
 ## Pending
 
-- Exact model IDs for `config/models.yaml`.
+- Whether the Claude temperature limitation needs handling beyond reporting it (e.g.
+  multiple generations for Claude, or a different Anthropic model that accepts temperature).
+- Open-weight models: exact IDs and how they are served (local vs hosted).
 - Whether trailing meta-text (e.g. "Let me know if you'd like changes!") should affect
   appropriateness; decide during calibration.

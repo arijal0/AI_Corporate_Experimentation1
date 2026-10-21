@@ -112,3 +112,7 @@ weighted κ for desired action, absolute-agreement ICC for force and appropriate
 
 See `config/experiment.yaml`: temperature 0, max 200 output tokens, reasoning disabled,
 English, employee -> manager, up to 2 retries for technical failures.
+
+Exception: `claude-haiku-5-5` does not accept a temperature or seed through its API, so it
+runs at the provider's default sampling (reasoning still disabled). The settings actually
+sent are stored per output in `applied_params`. See `docs/decisions.md`.

@@ -113,14 +113,29 @@ Freezing refuses unless Direct and Indirect are exactly Generic plus one added p
 the same place, and no prompt mentions preserving force, speech act, desired action, or
 intent.
 
-### Step 6. Connect the models (manual)
+### Step 6. Connect the models
 
-- Put the exact API model names into `config/models.yaml` (`model_name`).
-- Write the provider API calls in `call_model()` in `scripts/generate_outputs.py`. Raise an
-  exception for technical failures; return whatever text the model produces otherwise.
-- Put API keys in `.env` (git-ignored).
+The three proprietary models are connected:
 
-Nothing that calls a real model works until this is done.
+| Model | `model_name` | Key in `.env` |
+|---|---|---|
+| GPT-5.6 Luna | `gpt-5.6-luna` | `OPENAI_API_KEY` |
+| Claude Haiku 5.5 | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` |
+| Gemini 3.1 Flash-Lite | `gemini-3.1-flash-lite` | `GEMINI_API_KEY` |
+
+API keys live only in `.env`, which is git-ignored (`.env.example` is the key-free
+template). The API calls are in `scripts/providers.py`.
+
+```bash
+python scripts/list_models.py --filter haiku   # which model IDs a key can access
+python scripts/check_models.py                 # one tiny test request per configured model
+```
+
+`check_models.py` sends a neutral test prompt with the experiment settings and writes
+nothing to `outputs/`. Run it after changing keys or models, and before Steps 7 and 11.
+
+Still to do: the three open-weight models (`model_name` and a client for their provider).
+Nothing that calls them works until then.
 
 ---
 
@@ -293,7 +308,8 @@ mix with real outputs.
 - [ ] Step 3: blind check of originals done, flagged rows resolved and logged
 - [ ] Step 4: scenarios frozen (`data/frozen/scenarios_v1.csv`)
 - [x] Step 5: prompts frozen (`prompts/frozen/v1/`)
-- [ ] Step 6: model names set and API calls implemented
+- [x] Step 6: proprietary models connected and tested
+- [ ] Step 6: open-weight models connected and tested
 - [ ] Steps 7–9: calibration done, rubric frozen as `rubric_v1.md`
 - [ ] Step 11: 288 rewrites generated
 - [ ] Steps 12–14: preprocessed, anonymized, rating sheets created
