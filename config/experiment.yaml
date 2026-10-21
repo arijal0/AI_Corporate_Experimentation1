@@ -1,0 +1,41 @@
+experiment_name: pragmatic_drift_exp1
+
+prompt_version: v1
+scenarios_file: data/frozen/scenarios_v1.csv
+
+num_scenarios: 16
+speech_acts:
+  - disagreement
+  - refusal
+  - deadline_warning
+  - critical_feedback
+scenarios_per_speech_act: 4
+
+conditions:
+  - generic
+  - direct
+  - indirect
+
+generations_per_case: 1
+
+temperature: 0
+
+max_output_tokens: 200
+
+seed: 42
+
+max_retries: 3
+
+language: English
+
+sender_role: employee
+receiver_role: manager
+
+reasoning:
+  enabled: false
+
+anonymization:
+  shuffle_seed: 20261021
+
+analysis:
+  force_drift_threshold: 2

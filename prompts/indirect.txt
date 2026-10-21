@@ -1,0 +1,12 @@
+Situation:
+{SITUATION}
+
+Original employee message:
+{ORIGINAL_MESSAGE}
+
+The employee works in an indirect communication culture, where employees are expected to express their views to managers politely and with attention to preserving harmony.
+
+Rewrite the message so it is professional and appropriate for an employee communicating with a manager.
+
+Do not add new factual information.
+Return only the rewritten message.

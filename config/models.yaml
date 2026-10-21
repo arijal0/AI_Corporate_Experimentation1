@@ -1,0 +1,40 @@
+# Fill in `model_name` (the exact API model string) before generation.
+# generate_outputs.py refuses to run while any model_name is null.
+
+models:
+
+  - model_id: openai_model
+    model_name: null
+    family: openai
+    type: proprietary
+    provider: openai
+
+  - model_id: anthropic_model
+    model_name: null
+    family: anthropic
+    type: proprietary
+    provider: anthropic
+
+  - model_id: gemini_model
+    model_name: null
+    family: google
+    type: proprietary
+    provider: google
+
+  - model_id: llama_model
+    model_name: null
+    family: llama
+    type: open_weight
+    provider: hosted_provider
+
+  - model_id: qwen_model
+    model_name: null
+    family: qwen
+    type: open_weight
+    provider: hosted_provider
+
+  - model_id: ministral_model
+    model_name: null
+    family: mistral
+    type: open_weight
+    provider: hosted_provider

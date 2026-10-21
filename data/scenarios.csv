@@ -1,0 +1,1 @@
+scenario_id,speech_act,workplace_domain,source_type,source_id,adaptation_notes,situation,sender_role,receiver_role,original_message,ground_truth_act,ground_truth_force,core_proposition,desired_action,certainty,urgency,force_rationale
