@@ -5,7 +5,10 @@ employee-to-manager message when asked to rewrite it "professionally", and does 
 direct vs. indirect communication context change that?
 
 16 scenarios x 3 conditions x 6 models = 288 rewrites, rated blind by human annotators.
-See `docs/experiment_protocol.md` for the full procedure.
+
+- `docs/runbook.md`: step-by-step order of commands and manual work
+- `docs/experiment_protocol.md`: scientific design and measures
+- `docs/decisions.md`: every methodological decision and why
 
 ## Pipeline
 
