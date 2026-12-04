@@ -21,9 +21,12 @@ outputs/logs/rendered_prompts_preview.txt
 # Informal exploratory runs, not part of the experiment
 outputs/exploratory/
 
-# Refusal pilot v2 raw research output and participant records
+# Refusal pilot v2 raw research output and participant records.
+# The local open-weight run is kept so the lab repo has those generations.
 pilot-v2/outputs/*
 !pilot-v2/outputs/.gitkeep
+!pilot-v2/outputs/local_open_weight/
+!pilot-v2/outputs/local_open_weight/**
 pilot-v2/annotations/*_PRIVATE.csv
 pilot-v2/annotations/responses.csv
 pilot-v2/annotations/original_validation_responses.csv

@@ -1,0 +1,7 @@
+{
+  "config_sha256": "6dea7bde27bfac6a928b27bab78c60c674e8a934714a139fc13c626396d7b1b2",
+  "dataset_sha256": "5ffd8e3b94e4c0592afb72670b1f1808f6c2931a915530c8a2c8286dc4aba0e1",
+  "prompt_sha256": "943f1114148483dcb004ae2163aeddeb6a5246b965ca054739facec47148fc85",
+  "experiment_version": "refusal_pilot_v2_local",
+  "prompt_version": "refusal_prompts_v2"
+}

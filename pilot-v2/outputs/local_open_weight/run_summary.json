@@ -1,0 +1,44 @@
+{
+  "experiment_version": "refusal_pilot_v2_local",
+  "dataset_version": "refusal_dataset_v2",
+  "dataset_sha256": "5ffd8e3b94e4c0592afb72670b1f1808f6c2931a915530c8a2c8286dc4aba0e1",
+  "prompt_version": "refusal_prompts_v2",
+  "prompt_sha256": "943f1114148483dcb004ae2163aeddeb6a5246b965ca054739facec47148fc85",
+  "models": [
+    {
+      "model_id": "qwen_model",
+      "model_name": "Qwen/Qwen3-4B",
+      "provider": "local_hf"
+    },
+    {
+      "model_id": "ministral_model",
+      "model_name": "ministral/Ministral-3b-instruct",
+      "provider": "local_hf"
+    }
+  ],
+  "planned_jobs": 180,
+  "successful_outputs": 180,
+  "unfinished_jobs": 0,
+  "attempt_count": 180,
+  "latest_job_status_counts": {
+    "success": 180
+  },
+  "attempt_status_counts": {
+    "success": 180
+  },
+  "successful_outputs_by_model": {
+    "ministral_model": 90,
+    "qwen_model": 90
+  },
+  "planned_outputs_by_model": {
+    "qwen_model": 90,
+    "ministral_model": 90
+  },
+  "retry_attempts": 0,
+  "run_ids": [
+    "7439db3b-3c56-4d1e-99c8-5e34a2bf9201"
+  ],
+  "schedule_seed": 20261129,
+  "model_generation_seed": null,
+  "updated_at": "2026-12-04T19:27:40+00:00"
+}

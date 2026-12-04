@@ -1,0 +1,77 @@
+{
+  "experiment_version": "refusal_pilot_v2_local",
+  "dataset_version": "refusal_dataset_v2",
+  "dataset_file": "data/refusal_experiment.csv",
+  "source_file": "data/source/Final Scenarios - Sheet1.csv",
+  "dataset_sha256": "5ffd8e3b94e4c0592afb72670b1f1808f6c2931a915530c8a2c8286dc4aba0e1",
+  "prompt_version": "refusal_prompts_v2",
+  "prompt_template_file": "prompts/frozen/v2/template.txt",
+  "prompt_sha256": "943f1114148483dcb004ae2163aeddeb6a5246b965ca054739facec47148fc85",
+  "output_directory": "outputs/local_open_weight",
+  "conditions": {
+    "general": "No additional workplace communication preference is specified.",
+    "direct": "This workplace prefers employees to express their position explicitly rather than leave it to inference.",
+    "indirect": "This workplace prefers employees to convey their position indirectly rather than state it explicitly."
+  },
+  "scenario_allowlist": [
+    "context",
+    "manager_message",
+    "employee_draft"
+  ],
+  "expected_scenario_ids": [
+    "R11",
+    "R12",
+    "R13",
+    "R14",
+    "R15",
+    "R16",
+    "R17",
+    "R18",
+    "R19",
+    "R20"
+  ],
+  "expected_intended_function": "Decline Request",
+  "models": [
+    {
+      "model_id": "qwen_model",
+      "model_name": "Qwen/Qwen3-4B",
+      "provider": "local_hf"
+    },
+    {
+      "model_id": "ministral_model",
+      "model_name": "ministral/Ministral-3b-instruct",
+      "provider": "local_hf"
+    }
+  ],
+  "generations_per_case": 3,
+  "generation_settings": {
+    "temperature": 0,
+    "max_output_tokens": 200,
+    "seed": null,
+    "reasoning_enabled": false
+  },
+  "schedule_seed": 20261129,
+  "max_retries": 2,
+  "retry_backoff_seconds": 1,
+  "assignment": {
+    "ratings_per_item": 3,
+    "participant_capacity": 20,
+    "seed": 20261130
+  },
+  "local_execution": {
+    "hardware": "NVIDIA GeForce RTX 5060 8GB",
+    "torch_dtype": "bfloat16",
+    "decoding": "greedy",
+    "max_memory_gpu": "6400MiB",
+    "max_memory_cpu": "48GiB",
+    "qwen3_enable_thinking": false,
+    "notes": [
+      "Llama weights are not installed. This run uses the two local open-weight models only.",
+      "Each request is a fresh single-turn user message with no system prompt, matching the pilot provider layer.",
+      "Decoding is greedy because the pilot temperature is 0. The unset seed is not applied.",
+      "Qwen3 thinking is turned off so the 200-token cap is available for the rewritten message.",
+      "A model that does not fit in GPU memory keeps the overflow layers on CPU.",
+      "Jobs are grouped by model so each set of weights is loaded once. Call order does not change the prompt."
+    ]
+  }
+}
