@@ -1,5 +1,7 @@
 # Pragmatic Drift
 
+> **Legacy workflow:** The original exploratory Experiment 1 below remains preserved and reproducible. The separately versioned refusal pilot is documented and run with `pilot-v2/README.md`; it does not overwrite legacy prompts, datasets, annotations, or raw outputs.
+
 Do LLMs preserve the speech act, pragmatic force, and desired action of an
 employee-to-manager message when asked to rewrite it "professionally", and does a
 direct vs. indirect communication context change that?

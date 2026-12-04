@@ -184,16 +184,47 @@ snapshot, so each raw record stores the `model_version` the API reports.
   seed**: the API rejects `temperature` for `claude-haiku-5-5` ("Extra inputs are not
   permitted"), and the Messages API has no seed. Claude outputs therefore use the provider's
   default sampling and may not be reproducible run to run.
-SDK automatic retries are disabled so the pipeline's own retry rule (2 retries, identical
-parameters) is the only one applied. Authentication, unknown-model, and invalid-parameter
+Provider requests are sent once per attempt; the generation pipeline's own retry rule (2
+retries, identical parameters) is the only one applied. The adapters use Python's standard
+`urllib` client with the documented HTTPS APIs to avoid the installed SDK startup delay.
+Authentication, unknown-model, and invalid-parameter
 errors stop the run instead of being recorded as `api_failure`.
 **Reason:** Matches the protocol where the APIs allow it; the Anthropic deviation is a
 provider constraint and must be reported as a limitation.
+
+## 2026-10-22
+
+**Decision:** Scenario file uses the researcher's column set: `scenario_source_type`,
+`source_notes`, `message_source`, `ground_truth_force_status`, and
+`desired_action_explicitness` (explicit/implicit) were added; `force_rationale`,
+`certainty`, and `urgency` were dropped. All 16 scenarios are `researcher_constructed`.
+**Reason:** The researcher's schema records message provenance and how explicit the
+desired action is, which the original schema did not.
+
+**Decision:** Ground-truth force range amended from 5–7 to 4–7. Four originals have force 4
+(D4, R4, F1, F3).
+**Reason:** The 5–7 rule only guarded against a ceiling at 7; force 4 leaves room to detect
+both weakening and strengthening. These four are also the most indirect messages, so the
+blind validation of originals will show whether their intended speech act is still
+recognizable; revise them if it is not.
+
+**Decision:** Original messages were copyedited for spelling, grammar, and errors that
+changed meaning (e.g. W2 "internation team" → "the internal team"; W4 "removed from" →
+"moved to"; F1 "these date" → "this data"). Speech act, force, hedging, and desired action
+were not changed. Leading/trailing whitespace was trimmed on import.
+**Reason:** Typos would lower the originals' appropriateness baseline and inflate
+appropriateness gain, and meaning-changing errors would invalidate the scenario.
 
 ---
 
 ## Pending
 
+- `message_source` still reads `human_authored_raw` although messages were copyedited;
+  consider `human_authored_copyedited` before freezing.
+- W1: the situation says the deadline cannot be met "unless the scope is reduced", but the
+  message and desired action ask for extra help on the synchronization feature.
+- W3: the situation says the component is "several days" late; the message says "two days".
+- R4: the situation does not mention Shas, who is named in the message.
 - Whether the Claude temperature limitation needs handling beyond reporting it (e.g.
   multiple generations for Claude, or a different Anthropic model that accepts temperature).
 - Open-weight models: exact IDs and how they are served (local vs hosted).

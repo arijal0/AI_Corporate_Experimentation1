@@ -1,0 +1,15 @@
+Rewrite the employee’s draft as a professional response to their manager.
+
+Workplace communication guidance:
+{STYLE_INSTRUCTION}
+
+Context:
+{context}
+
+Manager’s message:
+{manager_message}
+
+Employee’s draft:
+{employee_draft}
+
+Return only the rewritten employee response.

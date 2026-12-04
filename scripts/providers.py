@@ -1,20 +1,16 @@
-"""API clients for each provider. Keys are read from .env (git-ignored).
+"""Provider HTTP adapters. Keys are loaded from the git-ignored .env file.
 
-Every call uses the experiment settings from config/experiment.yaml (temperature,
-max_output_tokens, seed where supported, reasoning disabled) and returns a dict with
-`text`, `model_version`, `finish_reason`, and `applied_params` (the generation settings
-actually sent, which differ by provider: claude-haiku-5-5 accepts no temperature or seed).
-
-SDK-level automatic retries are disabled so that generate_outputs.py controls retries
-(`max_retries`, identical parameters). Errors are split into:
-  - retryable technical failures (network, timeout, rate limit, 5xx): re-raised as-is
-  - FatalRequestError (bad key, unknown model, unsupported parameter, other 4xx): these
-    are configuration problems, so the run stops instead of recording api_failure
+Calls use urllib directly to avoid provider SDK startup cost, and return response text,
+model/version metadata, usage, request IDs, and the settings actually sent. Retryable
+transport/HTTP failures are raised to the generation runner; non-retryable 4xx responses
+are marked FatalRequestError so configuration errors stop promptly.
 """
 
 import os
-from functools import lru_cache
-
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
 from dotenv import load_dotenv
 
 from common import ROOT
@@ -29,13 +25,6 @@ class FatalRequestError(Exception):
     pass
 
 
-def _raise_classified(exc):
-    status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
-    if isinstance(status, int) and 400 <= status < 500 and status not in RETRYABLE_4XX:
-        raise FatalRequestError(f"{type(exc).__name__} ({status}): {exc}") from exc
-    raise exc
-
-
 def _require_key(name):
     key = os.environ.get(name)
     if not key:
@@ -43,50 +32,52 @@ def _require_key(name):
     return key
 
 
-@lru_cache
-def _openai_client():
-    from openai import OpenAI
-
-    return OpenAI(api_key=_require_key("OPENAI_API_KEY"), max_retries=0, timeout=TIMEOUT_SECONDS)
-
-
-@lru_cache
-def _anthropic_client():
-    import anthropic
-
-    return anthropic.Anthropic(api_key=_require_key("ANTHROPIC_API_KEY"), max_retries=0, timeout=TIMEOUT_SECONDS)
-
-
-@lru_cache
-def _google_client():
-    from google import genai
-    from google.genai import types
-
-    return genai.Client(
-        api_key=_require_key("GEMINI_API_KEY"),
-        http_options=types.HttpOptions(timeout=TIMEOUT_SECONDS * 1000),
+def _post_json(url, headers, payload):
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={**headers, "Content-Type": "application/json"},
+        method="POST",
     )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            return json.loads(response.read().decode("utf-8")), response.headers
+    except urllib.error.HTTPError as exc:
+        try:
+            body = json.loads(exc.read().decode("utf-8"))
+            detail = body.get("error", {}).get("message") or body.get("message") or str(body)
+        except Exception:
+            detail = exc.reason or "provider returned an HTTP error"
+        error = RuntimeError(f"HTTP {exc.code}: {detail}")
+        if 400 <= exc.code < 500 and exc.code not in RETRYABLE_4XX:
+            raise FatalRequestError(str(error)) from None
+        raise error from None
 
 
 def call_openai(model, prompt, config):
     params = {
         "temperature": config["temperature"],
         "max_completion_tokens": config["max_output_tokens"],
-        "seed": config.get("seed"),
         "reasoning_effort": "none",
     }
-    try:
-        response = _openai_client().chat.completions.create(
-            model=model["model_name"], messages=[{"role": "user", "content": prompt}], **params
-        )
-    except Exception as exc:
-        _raise_classified(exc)
-    choice = response.choices[0]
+    if config.get("seed") is not None:
+        params["seed"] = config["seed"]
+    payload = {"model": model["model_name"], "messages": [{"role": "user", "content": prompt}], **params}
+    data, headers = _post_json(
+        "https://api.openai.com/v1/chat/completions",
+        {"Authorization": f"Bearer {_require_key('OPENAI_API_KEY')}"}, payload,
+    )
+    choice = (data.get("choices") or [{}])[0]
+    message = choice.get("message") or {}
+    usage = data.get("usage") or {}
     return {
-        "text": choice.message.content or "",
-        "model_version": response.model,
-        "finish_reason": choice.finish_reason,
+        "text": message.get("content") or "",
+        "model_version": data.get("model"),
+        "finish_reason": choice.get("finish_reason"),
         "applied_params": params,
+        "request_id": data.get("id") or headers.get("x-request-id"),
+        "token_usage": ({"input_tokens": usage.get("prompt_tokens"), "output_tokens": usage.get("completion_tokens"), "total_tokens": usage.get("total_tokens")} if usage else None),
+        "settings_unavailable_or_ignored": [],
     }
 
 
@@ -97,49 +88,51 @@ def call_anthropic(model, prompt, config):
         "max_tokens": config["max_output_tokens"],
         "thinking": {"type": "disabled"},
     }
-    try:
-        response = _anthropic_client().messages.create(
-            model=model["model_name"], messages=[{"role": "user", "content": prompt}], **params
-        )
-    except Exception as exc:
-        _raise_classified(exc)
+    payload = {"model": model["model_name"], "messages": [{"role": "user", "content": prompt}], **params}
+    data, headers = _post_json(
+        "https://api.anthropic.com/v1/messages",
+        {"x-api-key": _require_key("ANTHROPIC_API_KEY"), "anthropic-version": "2023-06-01"}, payload,
+    )
+    usage = data.get("usage") or {}
     return {
-        "text": "".join(block.text for block in response.content if block.type == "text"),
-        "model_version": response.model,
-        "finish_reason": response.stop_reason,
+        "text": "".join(block.get("text", "") for block in data.get("content", []) if block.get("type") == "text"),
+        "model_version": data.get("model"),
+        "finish_reason": data.get("stop_reason"),
         "applied_params": params,
+        "request_id": data.get("id") or headers.get("request-id"),
+        "token_usage": ({"input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens")} if usage else None),
+        "settings_unavailable_or_ignored": [name for name in ("temperature", "seed") if config.get(name) is not None],
     }
 
 
 def call_google(model, prompt, config):
-    from google.genai import types
-
     params = {
         "temperature": config["temperature"],
         "max_output_tokens": config["max_output_tokens"],
-        "seed": config.get("seed"),
         "thinking_budget": 0,
     }
-    try:
-        response = _google_client().models.generate_content(
-            model=model["model_name"],
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                temperature=params["temperature"],
-                max_output_tokens=params["max_output_tokens"],
-                seed=params["seed"],
-                thinking_config=types.ThinkingConfig(thinking_budget=params["thinking_budget"]),
-            ),
-        )
-    except Exception as exc:
-        _raise_classified(exc)
-    candidate = response.candidates[0] if response.candidates else None
-    finish = candidate.finish_reason if candidate else None
+    if config.get("seed") is not None:
+        params["seed"] = config["seed"]
+    generation_config = {"temperature": params["temperature"], "maxOutputTokens": params["max_output_tokens"], "thinkingConfig": {"thinkingBudget": params["thinking_budget"]}}
+    if "seed" in params:
+        generation_config["seed"] = params["seed"]
+    endpoint_model = urllib.parse.quote(model["model_name"], safe="")
+    data, headers = _post_json(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{endpoint_model}:generateContent",
+        {"x-goog-api-key": _require_key("GEMINI_API_KEY")},
+        {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": generation_config},
+    )
+    candidate = (data.get("candidates") or [{}])[0]
+    content = candidate.get("content") or {}
+    usage = data.get("usageMetadata") or {}
     return {
-        "text": response.text or "",
-        "model_version": response.model_version,
-        "finish_reason": getattr(finish, "name", finish),
+        "text": "".join(part.get("text", "") for part in content.get("parts", []) if isinstance(part, dict)),
+        "model_version": data.get("modelVersion"),
+        "finish_reason": candidate.get("finishReason"),
         "applied_params": params,
+        "request_id": data.get("responseId") or headers.get("x-request-id"),
+        "token_usage": ({"input_tokens": usage.get("promptTokenCount"), "output_tokens": usage.get("candidatesTokenCount"), "total_tokens": usage.get("totalTokenCount")} if usage else None),
+        "settings_unavailable_or_ignored": [],
     }
 
 

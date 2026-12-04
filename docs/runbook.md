@@ -48,8 +48,9 @@ python scripts/validate_scenarios.py          # the 16
 python scripts/validate_scenarios.py --pilot  # the 4 pilot scenarios
 ```
 
-These report missing fields, force values outside 5–7, leftover placeholders, unlisted
-sources, the wrong sender/receiver roles, and how many scenarios there are per speech act.
+These report missing fields, force values outside 4–7, leftover placeholders (e.g.
+"person X"), stray whitespace, unlisted sources, the wrong sender/receiver roles, and how
+many scenarios there are per speech act.
 The pilot check also rejects pilot IDs that appear in the main set. Run them as often as
 you like.
 
@@ -302,6 +303,21 @@ python scripts/calibration.py generate --mock
 Do mock runs in a copy of the project (or delete the mock files afterwards) so they never
 mix with real outputs.
 
+## Exploratory run (informal, not part of the experiment)
+
+To see how models behave before the formal run:
+
+```bash
+python scripts/generate_outputs.py --exploratory
+```
+
+This sends the working `data/scenarios.csv` (frozen or not) to every model that has a
+`model_name` set and writes only to `outputs/exploratory/` (`generations.jsonl` and a
+side-by-side `review.csv`; IDs start with X). Nothing there is anonymized, rated, or
+analyzed. Re-running skips cases already done, so delete `outputs/exploratory/` after
+editing scenarios. Do not show these outputs to raters before they finish Step 3, and do
+not use them to tune scenarios toward a desired result.
+
 ## Progress
 
 - [ ] Step 1: 16 scenarios and 4 pilot scenarios written
@@ -315,3 +331,25 @@ mix with real outputs.
 - [ ] Steps 12–14: preprocessed, anonymized, rating sheets created
 - [ ] Rating complete (Rater 1 all items, Rater 2 subset)
 - [ ] Step 15: analysis run
+# Refusal pilot v2
+
+The commands below operate only on `pilot-v2/`; the earlier Experiment 1 workflows later in this runbook remain unchanged.
+
+```bash
+cd pragmatic-drift
+python3 pilot-v2/scripts/pilot_v2.py validate
+python3 pilot-v2/scripts/pilot_v2.py dry-run
+python3 pilot-v2/scripts/pilot_v2.py smoke
+python3 pilot-v2/scripts/pilot_v2.py generate
+python3 pilot-v2/scripts/pilot_v2.py export-originals
+python3 pilot-v2/scripts/pilot_v2.py export-evaluation
+python3 pilot-v2/scripts/pilot_v2.py assign --ratings-per-item 3 --capacity 20
+# Researchers place actual ratings in pilot-v2/annotations/responses.csv
+python3 pilot-v2/scripts/pilot_v2.py analyze
+```
+
+All three configured models run in pilot v2. `smoke` makes exactly one live request; `generate` runs or resumes the 270-job set and retains every attempt. `generate --mock` writes only to the separate test-output path, never the research raw output. Dataset and prompt hashes are frozen; create a new dataset/prompt version for content changes. Run files go to `pilot2Output/`.
+
+The new workflow supersedes the old files for this narrow refusal pilot: legacy `config/experiment.yaml`, `config/models.yaml`, `data/scenarios.csv`, `prompts/frozen/v1/`, and the root `scripts/generate_outputs.py`, `scripts/anonymize_outputs.py`, `scripts/prepare_annotations.py`, and `scripts/analyze.py` do not define pilot v2. They remain the authoritative files for the older 16-scenario exploratory experiment.
+
+# Legacy Experiment 1 runbook

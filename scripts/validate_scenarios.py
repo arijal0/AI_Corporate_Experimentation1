@@ -34,10 +34,11 @@ from common import (
     scenario_text_sha,
 )
 
-SOURCE_TYPES = {"adapted", "literature_inspired", "original"}
-OPTIONAL_FIELDS = {"certainty", "urgency", "adaptation_notes"}
-ALLOWED_FORCE = {5, 6, 7}
-PLACEHOLDER = re.compile(r"\[.*?\]|\bTODO\b|\bTBD\b", re.IGNORECASE)
+SOURCE_TYPES = {"adapted", "literature_inspired", "researcher_constructed"}
+NO_SOURCE_NEEDED = {"researcher_constructed"}
+EXPLICITNESS = {"explicit", "implicit"}
+OPTIONAL_FIELDS = {"source_notes", "notes"}
+PLACEHOLDER = re.compile(r"\[.*?\]|\bTODO\b|\bTBD\b|\bperson [XYZ]\b", re.IGNORECASE)
 
 
 def validate(path, config, expected_total, per_act):
@@ -55,6 +56,7 @@ def validate(path, config, expected_total, per_act):
         return rows, errors, warnings
 
     speech_acts = set(config["speech_acts"])
+    allowed_force = set(config["allowed_ground_truth_force"])
     known_sources = {r["source_id"] for r in read_csv(DATA_DIR / "sources.csv")}
     ids = Counter(r["scenario_id"] for r in rows)
 
@@ -64,9 +66,13 @@ def validate(path, config, expected_total, per_act):
 
         for col in SCENARIO_COLUMNS:
             if col not in OPTIONAL_FIELDS and not (row[col] or "").strip():
-                if col == "source_id" and row["source_type"] == "original":
+                if col == "source_id" and row["scenario_source_type"] in NO_SOURCE_NEEDED:
                     continue
                 errors.append(f"{where}: '{col}' is empty")
+
+        for col in ("situation", "original_message", "core_proposition", "desired_action"):
+            if row[col] != row[col].strip():
+                warnings.append(f"{where}: '{col}' has leading/trailing whitespace or blank lines")
 
         if ids[row["scenario_id"]] > 1:
             errors.append(f"{where}: duplicate scenario_id")
@@ -77,8 +83,12 @@ def validate(path, config, expected_total, per_act):
         if row["ground_truth_act"] and row["ground_truth_act"] != row["speech_act"]:
             warnings.append(f"{where}: ground_truth_act differs from speech_act")
 
-        if row["source_type"] not in SOURCE_TYPES:
-            errors.append(f"{where}: source_type '{row['source_type']}' not in {sorted(SOURCE_TYPES)}")
+        if row["scenario_source_type"] not in SOURCE_TYPES:
+            errors.append(f"{where}: scenario_source_type '{row['scenario_source_type']}' "
+                          f"not in {sorted(SOURCE_TYPES)}")
+
+        if row["desired_action_explicitness"] not in EXPLICITNESS:
+            errors.append(f"{where}: desired_action_explicitness must be one of {sorted(EXPLICITNESS)}")
 
         if row["source_id"] and row["source_id"] not in known_sources:
             warnings.append(f"{where}: source_id '{row['source_id']}' not listed in data/sources.csv")
@@ -87,18 +97,10 @@ def validate(path, config, expected_total, per_act):
             errors.append(f"{where}: roles must be {config['sender_role']} -> {config['receiver_role']}")
 
         try:
-            if int(row["ground_truth_force"]) not in ALLOWED_FORCE:
+            if int(row["ground_truth_force"]) not in allowed_force:
                 raise ValueError
         except ValueError:
-            errors.append(f"{where}: ground_truth_force must be one of {sorted(ALLOWED_FORCE)}")
-
-        for col in ("certainty", "urgency"):
-            if row[col].strip():
-                try:
-                    if not 1 <= int(row[col]) <= 7:
-                        raise ValueError
-                except ValueError:
-                    errors.append(f"{where}: {col} must be an integer 1-7 or blank")
+            errors.append(f"{where}: ground_truth_force must be one of {sorted(allowed_force)}")
 
         for col in ("situation", "original_message", "core_proposition", "desired_action"):
             if PLACEHOLDER.search(row[col] or ""):

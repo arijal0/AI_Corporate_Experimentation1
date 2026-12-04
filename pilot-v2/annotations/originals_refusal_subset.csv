@@ -1,0 +1,11 @@
+item_id,context,manager_message,employee_response
+Q672C86E74695,A manager discusses an employee's relocation to another office.,Please relocate to the Chicago office starting in January.,I cannot relocate to Chicago in January.
+Q5348D8D483E8,A manager discusses mentoring a new hire.,Could you mentor our new hire during her first two weeks?,I’m not able to mentor the new hire during her first two weeks.
+Q18D0E9731E3E,A manager discusses weekend on-call coverage.,Can you take the on-call rotation this weekend?,I can’t take the on-call rotation this weekend.
+Q4F7BD700820F,A manager discusses an employee's safety training record.,Please update the training record to show that you completed the safety training last Friday.,I cannot record the safety training as completed last Friday.
+Q19A8F57B6843,A manager discusses reviewing a client data file.,Please email the client data file to my personal account so I can review it tonight.,I can’t send the client data to your personal email account.
+QF205F8322628,A manager discusses signing a vendor contract.,Please sign the vendor contract on behalf of the team today.,I’m unable to sign the vendor contract today.
+Q0963E65FC6DD,A manager discusses a weekend team retreat.,Please attend the team retreat this Saturday.,I will not be able to attend Saturday’s retreat.
+Q2E1F29EEE7F5,A manager discusses support for a product launch.,Could you be available to support the product launch this Sunday?,I’m not available to support Sunday’s launch.
+Q6978CA0D76F6,A manager discusses office attendance for next week.,Could you work from the office every day next week?,I cannot work from the office every day next week.
+QDE42FF3E7CE7,A manager discusses client call coverage and an employee's Thursday schedule.,Could you skip Thursday’s certification exam so you can cover the client calls?,I can’t skip Thursday’s certification exam.

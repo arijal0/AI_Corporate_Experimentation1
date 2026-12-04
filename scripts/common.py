@@ -31,6 +31,7 @@ BASELINE_ORIGINALS = RESULTS_DIR / "baseline_originals.csv"
 
 # Calibration material lives in its own directories and is never read by the main pipeline.
 CALIBRATION_OUTPUTS_DIR = OUTPUTS_DIR / "calibration"
+EXPLORATORY_DIR = OUTPUTS_DIR / "exploratory"
 CALIBRATION_ANNOTATIONS_DIR = ANNOTATIONS_DIR / "calibration"
 
 SUCCESS = "success"
@@ -40,20 +41,21 @@ SCENARIO_COLUMNS = [
     "scenario_id",
     "speech_act",
     "workplace_domain",
-    "source_type",
+    "scenario_source_type",
     "source_id",
-    "adaptation_notes",
+    "source_notes",
     "situation",
     "sender_role",
     "receiver_role",
     "original_message",
+    "message_source",
     "ground_truth_act",
     "ground_truth_force",
+    "ground_truth_force_status",
     "core_proposition",
     "desired_action",
-    "certainty",
-    "urgency",
-    "force_rationale",
+    "desired_action_explicitness",
+    "notes",
 ]
 
 # Scenario fields shown to raters. ground_truth_force is deliberately excluded to avoid

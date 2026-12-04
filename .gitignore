@@ -17,3 +17,14 @@ venv/
 # Scratch output from mock / dry runs
 outputs/logs/mock_generations.jsonl
 outputs/logs/rendered_prompts_preview.txt
+
+# Informal exploratory runs, not part of the experiment
+outputs/exploratory/
+
+# Refusal pilot v2 raw research output and participant records
+pilot-v2/outputs/*
+!pilot-v2/outputs/.gitkeep
+pilot-v2/annotations/*_PRIVATE.csv
+pilot-v2/annotations/responses.csv
+pilot-v2/annotations/original_validation_responses.csv
+pilot2Output/

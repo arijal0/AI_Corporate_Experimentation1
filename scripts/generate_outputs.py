@@ -7,6 +7,7 @@ Usage:
     python scripts/generate_outputs.py --retry-api-failures              # re-attempt api_failure cases
     python scripts/generate_outputs.py --mock --scenarios data/scenarios.csv \
         --output outputs/logs/mock_generations.jsonl
+    python scripts/generate_outputs.py --exploratory                     # informal look, see below
 
 Raw outputs are appended to outputs/raw/generations.jsonl exactly as returned and are
 never edited. Technical/API errors are retried up to `max_retries` times with identical
@@ -15,6 +16,11 @@ Any response the model actually returns, including a refusal to do the task, is
 recorded as "success" and annotated normally.
 
 Real runs require frozen scenarios and frozen prompts (scripts/freeze_prompts.py).
+
+--exploratory runs the working scenarios (data/scenarios.csv) on whichever models have a
+model_name set and writes to outputs/exploratory/ only, with response IDs prefixed X.
+These outputs are never anonymized, annotated, or analyzed, and must not be shown to
+raters before they finish the blind validation of the originals.
 """
 
 import argparse
@@ -25,19 +31,23 @@ from pathlib import Path
 
 from common import (
     API_FAILURE,
+    EXPLORATORY_DIR,
     FROZEN_PROMPTS_DIR,
     GENERATION_LOG,
     OUTPUTS_DIR,
     PROMPTS_DIR,
     RAW_GENERATIONS,
     ROOT,
+    SCENARIOS_WORKING,
     SUCCESS,
     append_jsonl,
     generation_key,
+    latest_records,
     load_experiment_config,
     load_models_config,
     read_csv,
     read_jsonl,
+    write_csv,
 )
 from freeze_prompts import verify_frozen
 from providers import CALLERS, FatalRequestError
@@ -193,18 +203,62 @@ def dry_run(cases):
     print(f"Unique prompts written to {preview.relative_to(ROOT)}")
 
 
+def write_exploratory_review(output, scenarios):
+    acts = {s["scenario_id"]: s["speech_act"] for s in scenarios}
+    rows = [
+        {
+            "scenario_id": r["scenario_id"],
+            "speech_act": acts.get(r["scenario_id"], ""),
+            "condition": r["condition"],
+            "model_id": r["model_id"],
+            "status": r["status"],
+            "original_message": r["original_message"],
+            "generated_text": r["generated_text"] or "",
+        }
+        for r in latest_records(read_jsonl(output))
+    ]
+    rows.sort(key=lambda r: (r["scenario_id"], r["condition"], r["model_id"]))
+    review_name = "review.csv" if output.name == "generations.jsonl" else f"{output.stem}_review.csv"
+    review = output.with_name(review_name)
+    write_csv(review, rows, list(rows[0]) if rows else [])
+    print(f"Side-by-side view: {review.relative_to(ROOT)}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scenarios", type=Path, help="override scenarios_file from experiment.yaml")
-    parser.add_argument("--output", type=Path, default=RAW_GENERATIONS)
+    parser.add_argument("--output", type=Path,
+                        help="output JSONL path (default: raw generations, or exploratory generations)")
     parser.add_argument("--dry-run", action="store_true", help="render prompts without calling any model")
     parser.add_argument("--mock", action="store_true", help="echo the original message instead of calling APIs")
     parser.add_argument("--retry-api-failures", action="store_true",
                         help="re-attempt cases whose latest record is api_failure")
+    parser.add_argument("--exploratory", action="store_true",
+                        help="informal run of the working scenarios on configured models only")
     args = parser.parse_args()
 
     config = load_experiment_config()
     models = load_models_config()
+
+    if args.exploratory:
+        if args.dry_run or args.mock:
+            sys.exit("--exploratory makes real API calls; do not combine it with --dry-run or --mock.")
+        output = args.output or (EXPLORATORY_DIR / "generations.jsonl")
+        if not output.is_absolute():
+            output = ROOT / output
+        scenarios_path = args.scenarios or SCENARIOS_WORKING
+        models = [m for m in models if m.get("model_name")]
+        prompts, prompt_source = load_prompts(config, require_frozen=False)
+        scenarios = read_csv(scenarios_path)
+        cases = build_cases(scenarios, models, prompts, config)
+        print(f"EXPLORATORY run (not part of the experiment): {len(cases)} requests, "
+              f"models: {', '.join(m['model_id'] for m in models)}")
+        run_cases(cases, output, config, mock=False, scenarios_name=scenarios_path.name,
+                  prompt_source=prompt_source, retry_api_failures=args.retry_api_failures,
+                  id_prefix="X")
+        write_exploratory_review(output, scenarios)
+        return
+
     scenarios_path = args.scenarios or ROOT / config["scenarios_file"]
     if not scenarios_path.exists():
         sys.exit(f"{scenarios_path} not found. Freeze scenarios first: "
@@ -219,7 +273,8 @@ def main():
         dry_run(cases)
         return
 
-    output = args.output if args.output.is_absolute() else ROOT / args.output
+    output = args.output or RAW_GENERATIONS
+    output = output if output.is_absolute() else ROOT / output
     if real_run:
         if "frozen" not in scenarios_path.parts:
             sys.exit("Real runs must use a frozen scenarios file.")
